@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Zap, ShieldCheck, ArrowLeft } from 'lucide-react'
+import { Zap, ShieldCheck, ArrowLeft, KeyRound, Check, Copy } from 'lucide-react'
 
 export default function AdminPin({ onUnlock }) {
   const navigate = useNavigate()
@@ -9,8 +9,15 @@ export default function AdminPin({ onUnlock }) {
   const [loading, setLoading] = useState(false)
   const [attempts, setAttempts] = useState(0)
   const inputs = useRef([])
+  const [recovering, setRecovering] = useState(false)
+  const [recoveryAnswer, setRecoveryAnswer] = useState('')
+  const [recoveryError, setRecoveryError] = useState(false)
+  const [pinRevealed, setPinRevealed] = useState(false)
+  const [pinCopied, setPinCopied] = useState(false)
 
   const correctPin = localStorage.getItem('shopyfi_admin_pin')
+  const securityQ = localStorage.getItem('shopyfi_security_q')
+  const securityA = localStorage.getItem('shopyfi_security_a')
 
   useEffect(() => {
     inputs.current[0]?.focus()
@@ -134,10 +141,86 @@ export default function AdminPin({ onUnlock }) {
           </div>
         )}
 
+        {securityA && (
+          <button onClick={() => setRecovering(true)} className="mt-4 text-xs text-gray-500 hover:text-shopify-green transition-colors">
+            ¿Olvidaste tu PIN?
+          </button>
+        )}
+
         <div className="mt-8 flex items-center justify-center gap-2 text-xs text-gray-500">
           <ShieldCheck size={14} />
           Acceso protegido
         </div>
+
+        {/* Recovery modal */}
+        {recovering && (
+          <>
+            <div className="fixed inset-0 bg-black/60 z-50" onClick={() => { setRecovering(false); setRecoveryError(false); setRecoveryAnswer(''); setPinRevealed(false) }} />
+            <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+              <div className="bg-[#2a2a3e] rounded-2xl p-6 w-full max-w-sm shadow-2xl" onClick={e => e.stopPropagation()}>
+                {pinRevealed ? (
+                  <div className="text-center">
+                    <div className="w-12 h-12 bg-shopify-green rounded-xl flex items-center justify-center mx-auto mb-4">
+                      <Check size={24} className="text-white" />
+                    </div>
+                    <p className="text-sm text-gray-300 mb-3">Tu PIN es:</p>
+                    <div className="flex justify-center gap-2 mb-4">
+                      {correctPin.split('').map((d, i) => (
+                        <div key={i} className="w-12 h-12 bg-[#1a1a2e] border border-amber-500/50 rounded-lg flex items-center justify-center text-xl font-bold text-amber-400">
+                          {d}
+                        </div>
+                      ))}
+                      <button onClick={() => { navigator.clipboard.writeText(correctPin); setPinCopied(true); setTimeout(() => setPinCopied(false), 2000) }} className="ml-1 text-gray-500 hover:text-amber-400 self-center">
+                        {pinCopied ? <Check size={16} className="text-shopify-green" /> : <Copy size={16} />}
+                      </button>
+                    </div>
+                    {pinCopied && <p className="text-xs text-shopify-green mb-2">¡Copiado!</p>}
+                    <button onClick={() => { setRecovering(false); setPinRevealed(false); setRecoveryAnswer('') }} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold px-6 py-2.5 rounded-xl transition-colors">
+                      Entendido
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 mb-4">
+                      <KeyRound size={18} className="text-amber-400" />
+                      <h3 className="text-base font-semibold text-white">Recuperar PIN</h3>
+                    </div>
+                    <p className="text-sm text-gray-400 mb-1">Responde tu pregunta de seguridad:</p>
+                    <p className="text-sm text-amber-400 font-medium mb-4">{securityQ}</p>
+                    <input
+                      type="text"
+                      value={recoveryAnswer}
+                      onChange={(e) => { setRecoveryAnswer(e.target.value); setRecoveryError(false) }}
+                      placeholder="Tu respuesta"
+                      className="w-full px-3 py-2.5 bg-[#1a1a2e] border border-[#3a3a4e] rounded-lg text-sm text-white focus:outline-none focus:border-shopify-green mb-3"
+                      autoFocus
+                    />
+                    {recoveryError && <p className="text-xs text-red-400 mb-3">Respuesta incorrecta. Intenta de nuevo.</p>}
+                    <div className="flex gap-2">
+                      <button onClick={() => { setRecovering(false); setRecoveryError(false); setRecoveryAnswer('') }} className="flex-1 px-3 py-2.5 border border-[#3a3a4e] rounded-lg text-sm text-gray-400 hover:text-white hover:border-gray-500 transition-colors">
+                        Cancelar
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (recoveryAnswer.trim().toLowerCase() === securityA) {
+                            setPinRevealed(true)
+                            setRecoveryError(false)
+                          } else {
+                            setRecoveryError(true)
+                          }
+                        }}
+                        disabled={!recoveryAnswer.trim()}
+                        className="flex-1 px-3 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors"
+                      >
+                        Verificar
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   )

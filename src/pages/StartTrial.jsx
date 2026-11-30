@@ -15,6 +15,8 @@ export default function StartTrial() {
     storeName: '',
     country: 'México',
     selling: '',
+    securityQuestion: '¿Cuál es el nombre de tu mascota?',
+    securityAnswer: '',
   })
 
   const handleNext = (e) => {
@@ -24,6 +26,8 @@ export default function StartTrial() {
     } else {
       setLoading(true)
       localStorage.setItem('shopyfi_store_name', form.storeName || 'Mi tienda')
+      localStorage.setItem('shopyfi_security_q', form.securityQuestion)
+      localStorage.setItem('shopyfi_security_a', form.securityAnswer.trim().toLowerCase())
       setTimeout(() => {
         setStep(4)
         setLoading(false)
@@ -238,6 +242,33 @@ export default function StartTrial() {
                         <option key={c}>{c}</option>
                       ))}
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-shopify-text mb-1.5">Pregunta de seguridad</label>
+                    <p className="text-xs text-gray-400 mb-2">Para recuperar tu PIN si lo pierdes</p>
+                    <select
+                      value={form.securityQuestion}
+                      onChange={(e) => setForm({ ...form, securityQuestion: e.target.value })}
+                      className="shopify-input py-3 mb-3"
+                    >
+                      {[
+                        '¿Cuál es el nombre de tu mascota?',
+                        '¿En qué ciudad naciste?',
+                        '¿Cuál es tu comida favorita?',
+                        '¿Cómo se llama tu mejor amigo/a?',
+                        '¿Cuál fue tu primer trabajo?',
+                      ].map((q) => (
+                        <option key={q}>{q}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      required
+                      value={form.securityAnswer}
+                      onChange={(e) => setForm({ ...form, securityAnswer: e.target.value })}
+                      placeholder="Tu respuesta"
+                      className="shopify-input py-3"
+                    />
                   </div>
                 </div>
               </>
