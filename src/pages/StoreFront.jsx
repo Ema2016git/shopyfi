@@ -9,10 +9,17 @@ function getTheme() {
   } catch { return {} }
 }
 
+function getPromotions() {
+  try {
+    return JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]').filter(c => c.status === 'active')
+  } catch { return [] }
+}
+
 export default function StoreFront() {
   const products = getProducts()
   const hasProducts = products.length > 0
   const t = getTheme()
+  const promotions = getPromotions()
 
   const heroTitle = t.heroTitle || ''
   const heroSubtitle = t.heroSubtitle || ''
@@ -78,6 +85,64 @@ export default function StoreFront() {
               ))}
             </div>
           </section>
+
+          {/* Promotions */}
+          {promotions.length > 0 && (
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+              {promotions.length === 1 ? (
+                <Link to="/tienda/catalogo" className="block relative rounded-2xl overflow-hidden h-48 sm:h-64 group">
+                  {promotions[0].image ? (
+                    <>
+                      <img src={promotions[0].image} alt={promotions[0].name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                      <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
+                      <div className="absolute inset-0 flex items-center justify-center text-center px-4">
+                        <div className="text-white">
+                          <h2 className="text-2xl sm:text-3xl font-bold">{promotions[0].name}</h2>
+                          {promotions[0].description && <p className="text-white/80 mt-2 text-sm max-w-md">{promotions[0].description}</p>}
+                          <span className={`inline-flex items-center gap-2 font-semibold px-5 py-2.5 ${btnRadius} text-sm mt-4 transition-colors`} style={{ backgroundColor: primaryColor, color: 'white' }}>
+                            Ver más <ArrowRight size={14} />
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center rounded-2xl" style={{ backgroundColor: primaryColor }}>
+                      <div className="text-white text-center px-4">
+                        <h2 className="text-2xl sm:text-3xl font-bold">{promotions[0].name}</h2>
+                        {promotions[0].description && <p className="text-white/80 mt-2 text-sm">{promotions[0].description}</p>}
+                      </div>
+                    </div>
+                  )}
+                </Link>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {promotions.map(promo => (
+                    <Link key={promo.id} to="/tienda/catalogo" className="block relative rounded-2xl overflow-hidden h-44 group">
+                      {promo.image ? (
+                        <>
+                          <img src={promo.image} alt={promo.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                          <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
+                          <div className="absolute inset-0 flex items-end p-5">
+                            <div className="text-white">
+                              <h3 className="text-lg font-bold">{promo.name}</h3>
+                              {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="w-full h-full flex items-end p-5 rounded-2xl" style={{ backgroundColor: primaryColor }}>
+                          <div className="text-white">
+                            <h3 className="text-lg font-bold">{promo.name}</h3>
+                            {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
+                          </div>
+                        </div>
+                      )}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Products */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">

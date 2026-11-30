@@ -110,7 +110,7 @@ export default function Admin() {
     try { return JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]') } catch { return [] }
   })
   const [showCampaignForm, setShowCampaignForm] = useState(false)
-  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active' })
+  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '' })
 
   useEffect(() => {
     localStorage.setItem('shopyfi_setup_done', JSON.stringify(setupDone))
@@ -235,11 +235,11 @@ export default function Admin() {
 
   const handleSaveCampaign = () => {
     if (!campaignForm.name) return
-    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, status: campaignForm.status, createdAt: new Date().toISOString() }
+    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, status: campaignForm.status, createdAt: new Date().toISOString() }
     const updated = [...campaigns, newCampaign]
     setCampaigns(updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
-    setCampaignForm({ name: '', type: 'social', description: '', status: 'active' })
+    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '' })
     setShowCampaignForm(false)
   }
 
@@ -1230,6 +1230,16 @@ export default function Admin() {
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
                       <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu promoción..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
                     </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">URL de imagen</label>
+                      <input type="url" value={campaignForm.image} onChange={e => setCampaignForm({...campaignForm, image: e.target.value})} placeholder="https://..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      <p className="text-xs text-gray-400 mt-1">Se mostrará como banner en tu tienda.</p>
+                      {campaignForm.image && (
+                        <div className="mt-2 rounded-lg overflow-hidden h-32 bg-gray-100">
+                          <img src={campaignForm.image} alt="Preview" className="w-full h-full object-cover" />
+                        </div>
+                      )}
+                    </div>
                     <div className="flex justify-end gap-2 pt-2">
                       <button onClick={() => setShowCampaignForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
                       <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear promoción</button>
@@ -1247,18 +1257,25 @@ export default function Admin() {
                   {campaigns.length > 0 ? (
                     <div className="space-y-3">
                       {campaigns.map(c => (
-                        <div key={c.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 flex items-center justify-between">
-                          <div>
-                            <p className="text-sm font-medium text-gray-900">{c.name}</p>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                                {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
-                              </span>
-                              <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+                        <div key={c.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden">
+                          {c.image && (
+                            <div className="h-32 bg-gray-100">
+                              <img src={c.image} alt={c.name} className="w-full h-full object-cover" />
                             </div>
-                            {c.description && <p className="text-xs text-gray-400 mt-1 max-w-md truncate">{c.description}</p>}
+                          )}
+                          <div className="p-4 flex items-center justify-between">
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{c.name}</p>
+                              <div className="flex items-center gap-2 mt-1">
+                                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                                  {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
+                                </span>
+                                <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+                              </div>
+                              {c.description && <p className="text-xs text-gray-400 mt-1 max-w-md truncate">{c.description}</p>}
+                            </div>
+                            <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"><Trash2 size={14} /></button>
                           </div>
-                          <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={14} /></button>
                         </div>
                       ))}
                     </div>
