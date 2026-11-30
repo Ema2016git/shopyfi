@@ -30,7 +30,6 @@ export default function Admin() {
   const [storeName, setStoreName] = useState(
     searchParams.get('store') || localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
   )
-  const storeSlug = storeName.toLowerCase().replace(/\s+/g, '-')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [activeNav, setActiveNav] = useState('home')
   const [channelsOpen, setChannelsOpen] = useState(true)
@@ -119,7 +118,7 @@ export default function Admin() {
   const setupSteps = [
     { id: 'product', title: 'Agrega tu primer producto', desc: 'Escribe una descripción, agrega fotos y establece el precio de lo que vendes.', action: 'Agregar producto', nav: 'products' },
     { id: 'theme', title: 'Personaliza tu tema', desc: 'Elige un tema y personaliza los colores, la tipografía y más.', action: 'Personalizar', nav: 'online-store' },
-    { id: 'domain', title: 'Agrega un nombre de dominio personalizado', desc: `Tu dominio actual es ${storeSlug}.myshopyfi.com, pero puedes agregar uno personalizado.`, action: 'Configurar', nav: 'settings' },
+    { id: 'domain', title: 'Agrega un nombre de dominio personalizado', desc: `Tu dominio actual es ${window.location.host}, pero puedes agregar uno personalizado.`, action: 'Configurar', nav: 'settings' },
     { id: 'payments', title: 'Configura un proveedor de pago', desc: 'Elige cómo aceptar pagos en tu tienda.', action: 'Configurar', nav: 'settings' },
     { id: 'name', title: 'Nombra tu tienda', desc: 'Tu tienda necesita un nombre para aparecer en los motores de búsqueda y redes sociales.', action: 'Configurar', nav: 'settings' },
   ]
@@ -592,7 +591,7 @@ export default function Admin() {
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Nombre de la tienda</label>
                       <input type="text" value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
-                      <p className="text-xs text-gray-400 mt-1">URL: {editName.toLowerCase().replace(/\s+/g, '-')}.myshopyfi.com</p>
+                      <p className="text-xs text-gray-400 mt-1">URL: {window.location.origin}/tienda</p>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Moneda</label>
@@ -644,8 +643,8 @@ export default function Admin() {
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-gray-900">{storeSlug}.myshopyfi.com</p>
-                        <p className="text-xs text-gray-500">Dominio principal · Incluido gratis</p>
+                        <a href={`${window.location.origin}/tienda`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-shopify-green hover:underline">{window.location.host}/tienda</a>
+                        <p className="text-xs text-gray-500 mt-0.5">Dominio actual · Vercel</p>
                       </div>
                       <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Activo</span>
                     </div>
