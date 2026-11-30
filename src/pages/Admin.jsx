@@ -467,9 +467,9 @@ export default function Admin() {
                     <h3 className="text-sm font-semibold text-gray-900 mb-3">Marketing</h3>
                     <div className="text-center py-6">
                       <Megaphone size={20} className="text-gray-300 mx-auto mb-2" />
-                      <p className="text-xs text-gray-500">Crea tu primera campaña</p>
+                      <p className="text-xs text-gray-500">Crea tu primera promoción</p>
                       <button onClick={() => setActiveNav('marketing')} className="mt-3 text-xs font-medium text-shopify-green hover:underline flex items-center gap-1 mx-auto">
-                        <Plus size={12} /> Crear campaña
+                        <Plus size={12} /> Crear promoción
                       </button>
                     </div>
                   </div>
@@ -1210,15 +1210,15 @@ export default function Admin() {
                 <>
                   <div className="flex items-center gap-3 mb-4">
                     <button onClick={() => setShowCampaignForm(false)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
-                    <h1 className="text-xl font-semibold text-gray-900">Crear campaña</h1>
+                    <h1 className="text-xl font-semibold text-gray-900">Crear promoción</h1>
                   </div>
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-6 space-y-5">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Nombre de la campaña *</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Nombre de la promoción *</label>
                       <input type="text" value={campaignForm.name} onChange={e => setCampaignForm({...campaignForm, name: e.target.value})} placeholder="Ej. Promoción de verano" className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Tipo de campaña</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Tipo de promoción</label>
                       <select value={campaignForm.type} onChange={e => setCampaignForm({...campaignForm, type: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green">
                         <option value="social">Redes sociales</option>
                         <option value="email">Email marketing</option>
@@ -1228,11 +1228,11 @@ export default function Admin() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
-                      <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu campaña..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
+                      <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu promoción..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
                       <button onClick={() => setShowCampaignForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
-                      <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear campaña</button>
+                      <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear promoción</button>
                     </div>
                   </div>
                 </>
@@ -1241,7 +1241,7 @@ export default function Admin() {
                   <div className="flex items-center justify-between mb-4">
                     <h1 className="text-xl font-semibold text-gray-900">Marketing</h1>
                     <button onClick={() => setShowCampaignForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                      <Plus size={14} /> Crear campaña
+                      <Plus size={14} /> Crear promoción
                     </button>
                   </div>
                   {campaigns.length > 0 ? (
@@ -1265,10 +1265,10 @@ export default function Admin() {
                   ) : (
                     <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
                       <Megaphone size={32} className="text-gray-300 mx-auto mb-3" />
-                      <p className="text-sm font-medium text-gray-900 mb-1">Crea tu primera campaña</p>
-                      <p className="text-xs text-gray-500 max-w-xs mx-auto mb-4">Llega a más clientes con campañas de marketing.</p>
+                      <p className="text-sm font-medium text-gray-900 mb-1">Crea tu primera promoción</p>
+                      <p className="text-xs text-gray-500 max-w-xs mx-auto mb-4">Llega a más clientes con promocións de marketing.</p>
                       <button onClick={() => setShowCampaignForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
-                        <Plus size={14} /> Crear campaña
+                        <Plus size={14} /> Crear promoción
                       </button>
                     </div>
                   )}
