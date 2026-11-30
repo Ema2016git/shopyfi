@@ -16,15 +16,15 @@ export async function syncToCloud() {
   const storeId = getStoreId()
   if (!storeId) return
 
-  const data = {}
+  const payload = {}
   STORE_KEYS.forEach(k => {
     const v = localStorage.getItem(k)
-    if (v) data[k] = v
+    if (v) payload[k] = v
   })
 
   const { error } = await supabase
-    .from('stores')
-    .upsert({ id: storeId, data: JSON.stringify(data), updated_at: new Date().toISOString() })
+    .from('tiendas')
+    .upsert({ id: storeId, datos: JSON.stringify(payload), updated_at: new Date().toISOString() })
 
   if (error) console.warn('Sync to cloud failed:', error.message)
 }
@@ -35,16 +35,16 @@ export async function syncFromCloud() {
   if (!storeId) return false
 
   const { data: row, error } = await supabase
-    .from('stores')
-    .select('data')
+    .from('tiendas')
+    .select('datos')
     .eq('id', storeId)
     .single()
 
   if (error || !row) return false
 
   try {
-    const data = JSON.parse(row.data)
-    Object.entries(data).forEach(([k, v]) => localStorage.setItem(k, v))
+    const parsed = JSON.parse(row.datos)
+    Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
     return true
   } catch {
     return false
@@ -55,16 +55,16 @@ export async function loadStoreByPin(pin) {
   if (!isSupabaseReady()) return false
 
   const { data: row, error } = await supabase
-    .from('stores')
-    .select('data')
+    .from('tiendas')
+    .select('datos')
     .eq('id', pin)
     .single()
 
   if (error || !row) return false
 
   try {
-    const data = JSON.parse(row.data)
-    Object.entries(data).forEach(([k, v]) => localStorage.setItem(k, v))
+    const parsed = JSON.parse(row.datos)
+    Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
     return true
   } catch {
     return false
