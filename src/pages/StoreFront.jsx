@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
-import { products, collections } from '../data/products'
+import { ArrowRight, Package } from 'lucide-react'
+import { getProducts, collections } from '../data/products'
 import ProductCard from '../components/ProductCard'
 
 export default function StoreFront() {
+  const products = getProducts()
+  const hasProducts = products.length > 0
+
   return (
     <div>
       {/* Hero */}
@@ -20,84 +23,100 @@ export default function StoreFront() {
               <p className="text-sm font-medium uppercase tracking-widest mb-3 text-white/80">Nueva colección</p>
               <h1 className="text-4xl sm:text-5xl font-bold leading-tight">Estilo que habla por ti</h1>
               <p className="text-base text-white/80 mt-3">Descubre las últimas tendencias en ropa y accesorios.</p>
-              <Link
-                to="/tienda/catalogo"
-                className="inline-flex items-center gap-2 bg-white text-gray-900 font-semibold px-6 py-3 rounded-lg text-sm mt-6 hover:bg-gray-100 transition-colors"
-              >
-                Ver catálogo <ArrowRight size={14} />
-              </Link>
+              {hasProducts && (
+                <Link
+                  to="/tienda/catalogo"
+                  className="inline-flex items-center gap-2 bg-white text-gray-900 font-semibold px-6 py-3 rounded-lg text-sm mt-6 hover:bg-gray-100 transition-colors"
+                >
+                  Ver catálogo <ArrowRight size={14} />
+                </Link>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Collections */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-2xl font-bold text-gray-900">Categorías</h2>
-          <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">
-            Ver todo <ArrowRight size={14} />
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {collections.map((col) => (
-            <Link key={col.id} to={`/tienda/catalogo?cat=${col.name}`} className="relative aspect-[4/3] rounded-xl overflow-hidden group">
-              <img src={col.image} alt={col.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition-colors" />
-              <div className="relative h-full flex items-end p-5">
-                <h3 className="text-white text-lg font-semibold">{col.name}</h3>
+      {hasProducts ? (
+        <>
+          {/* Collections */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+            <div className="flex items-center justify-between mb-8">
+              <h2 className="text-2xl font-bold text-gray-900">Categorías</h2>
+              <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">
+                Ver todo <ArrowRight size={14} />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {collections.map((col) => (
+                <Link key={col.id} to={`/tienda/catalogo?cat=${col.name}`} className="relative aspect-[4/3] rounded-xl overflow-hidden group">
+                  <img src={col.image} alt={col.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                  <div className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition-colors" />
+                  <div className="relative h-full flex items-end p-5">
+                    <h3 className="text-white text-lg font-semibold">{col.name}</h3>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          {/* Featured products */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+            <div className="flex items-center justify-between mb-8">
+              <h2 className="text-2xl font-bold text-gray-900">Productos destacados</h2>
+              <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">
+                Ver todo <ArrowRight size={14} />
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+              {products.slice(0, 4).map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+
+          {/* Banner */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+            <div className="relative rounded-2xl overflow-hidden h-64 sm:h-80">
+              <img
+                src="https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop"
+                alt="Oferta"
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-black/50" />
+              <div className="relative h-full flex items-center justify-center text-center px-4">
+                <div className="text-white">
+                  <p className="text-sm uppercase tracking-widest text-white/70 mb-2">Oferta especial</p>
+                  <h2 className="text-3xl sm:text-4xl font-bold mb-2">Hasta 30% de descuento</h2>
+                  <p className="text-white/70 mb-5">En productos seleccionados. Por tiempo limitado.</p>
+                  <Link to="/tienda/catalogo" className="inline-flex items-center gap-2 bg-white text-gray-900 font-semibold px-6 py-3 rounded-lg text-sm hover:bg-gray-100 transition-colors">
+                    Comprar ahora <ArrowRight size={14} />
+                  </Link>
+                </div>
               </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Featured products */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-2xl font-bold text-gray-900">Productos destacados</h2>
-          <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">
-            Ver todo <ArrowRight size={14} />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-          {products.slice(0, 4).map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      </section>
-
-      {/* Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
-        <div className="relative rounded-2xl overflow-hidden h-64 sm:h-80">
-          <img
-            src="https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop"
-            alt="Oferta"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-black/50" />
-          <div className="relative h-full flex items-center justify-center text-center px-4">
-            <div className="text-white">
-              <p className="text-sm uppercase tracking-widest text-white/70 mb-2">Oferta especial</p>
-              <h2 className="text-3xl sm:text-4xl font-bold mb-2">Hasta 30% de descuento</h2>
-              <p className="text-white/70 mb-5">En productos seleccionados. Por tiempo limitado.</p>
-              <Link to="/tienda/catalogo" className="inline-flex items-center gap-2 bg-white text-gray-900 font-semibold px-6 py-3 rounded-lg text-sm hover:bg-gray-100 transition-colors">
-                Comprar ahora <ArrowRight size={14} />
-              </Link>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      {/* More products */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
-        <h2 className="text-2xl font-bold text-gray-900 mb-8">Lo más nuevo</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-          {products.slice(4).map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      </section>
+          {/* More products */}
+          {products.length > 4 && (
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+              <h2 className="text-2xl font-bold text-gray-900 mb-8">Lo más nuevo</h2>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+                {products.slice(4).map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      ) : (
+        <section className="max-w-2xl mx-auto px-4 py-20 text-center">
+          <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Package size={28} className="text-gray-400" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Próximamente</h2>
+          <p className="text-gray-500">Estamos preparando nuestros productos. ¡Vuelve pronto!</p>
+        </section>
+      )}
     </div>
   )
 }

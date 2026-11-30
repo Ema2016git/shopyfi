@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Minus, Plus, ShoppingBag, Truck, RotateCcw, Shield, ChevronRight, Star } from 'lucide-react'
-import { products } from '../data/products'
+import { getProducts } from '../data/products'
 import { useCart } from '../context/CartContext'
 import ProductCard from '../components/ProductCard'
 
 export default function ProductPage() {
   const { id } = useParams()
+  const products = getProducts()
   const product = products.find(p => p.id === Number(id))
   const { addItem } = useCart()
 

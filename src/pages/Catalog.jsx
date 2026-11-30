@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { SlidersHorizontal, ChevronDown, X } from 'lucide-react'
-import { products } from '../data/products'
+import { getProducts } from '../data/products'
 import ProductCard from '../components/ProductCard'
 
 const CATEGORIES = ['Todo', 'Ropa', 'Accesorios', 'Hogar']
@@ -17,6 +17,7 @@ export default function Catalog() {
   const catParam = searchParams.get('cat') || 'Todo'
   const [category, setCategory] = useState(catParam)
   const [sort, setSort] = useState('featured')
+  const products = getProducts()
 
   useEffect(() => {
     setCategory(catParam)

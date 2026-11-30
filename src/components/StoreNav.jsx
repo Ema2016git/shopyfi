@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Search, ShoppingBag, Menu, X, User } from 'lucide-react'
 import { useCart } from '../context/CartContext'
-import { products } from '../data/products'
+import { getProducts } from '../data/products'
 
 export default function StoreNav() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -22,6 +22,7 @@ export default function StoreNav() {
     { label: 'Hogar', to: '/tienda/catalogo?cat=Hogar' },
   ]
 
+  const products = getProducts()
   const searchResults = searchQuery.trim().length > 1
     ? products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5)
     : []
