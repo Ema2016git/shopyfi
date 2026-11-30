@@ -98,6 +98,20 @@ export default function Admin() {
     }
   })
 
+  // Discounts state
+  const [discounts, setDiscounts] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_discounts') || '[]') } catch { return [] }
+  })
+  const [showDiscountForm, setShowDiscountForm] = useState(false)
+  const [discountForm, setDiscountForm] = useState({ code: '', type: 'percent', value: '', minPurchase: '' })
+
+  // Marketing campaigns
+  const [campaigns, setCampaigns] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]') } catch { return [] }
+  })
+  const [showCampaignForm, setShowCampaignForm] = useState(false)
+  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active' })
+
   useEffect(() => {
     localStorage.setItem('shopyfi_setup_done', JSON.stringify(setupDone))
   }, [setupDone])
@@ -195,6 +209,44 @@ export default function Admin() {
     const updated = { ...notifications, [key]: !notifications[key] }
     setNotifications(updated)
     localStorage.setItem('shopyfi_notifications', JSON.stringify(updated))
+  }
+
+  const handleSaveDiscount = () => {
+    if (!discountForm.code || !discountForm.value) return
+    const newDiscount = { id: Date.now(), code: discountForm.code.toUpperCase(), type: discountForm.type, value: Number(discountForm.value), minPurchase: Number(discountForm.minPurchase) || 0, active: true, createdAt: new Date().toISOString() }
+    const updated = [...discounts, newDiscount]
+    setDiscounts(updated)
+    localStorage.setItem('shopyfi_discounts', JSON.stringify(updated))
+    setDiscountForm({ code: '', type: 'percent', value: '', minPurchase: '' })
+    setShowDiscountForm(false)
+  }
+
+  const handleDeleteDiscount = (id) => {
+    const updated = discounts.filter(d => d.id !== id)
+    setDiscounts(updated)
+    localStorage.setItem('shopyfi_discounts', JSON.stringify(updated))
+  }
+
+  const handleToggleDiscount = (id) => {
+    const updated = discounts.map(d => d.id === id ? { ...d, active: !d.active } : d)
+    setDiscounts(updated)
+    localStorage.setItem('shopyfi_discounts', JSON.stringify(updated))
+  }
+
+  const handleSaveCampaign = () => {
+    if (!campaignForm.name) return
+    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, status: campaignForm.status, createdAt: new Date().toISOString() }
+    const updated = [...campaigns, newCampaign]
+    setCampaigns(updated)
+    localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
+    setCampaignForm({ name: '', type: 'social', description: '', status: 'active' })
+    setShowCampaignForm(false)
+  }
+
+  const handleDeleteCampaign = (id) => {
+    const updated = campaigns.filter(c => c.id !== id)
+    setCampaigns(updated)
+    localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
   }
 
   return (
@@ -1051,29 +1103,229 @@ export default function Admin() {
             </div>
           )}
 
-          {/* ===== OTHER SECTIONS ===== */}
-          {(activeNav === 'content' || activeNav === 'finances' || activeNav === 'marketing' || activeNav === 'discounts') && (
+          {/* ===== DISCOUNTS ===== */}
+          {activeNav === 'discounts' && (
             <div className="max-w-[800px]">
-              <div className="flex items-center justify-between mb-4">
-                <h1 className="text-xl font-semibold text-gray-900">
-                  {activeNav === 'content' && 'Contenido'}
-                  {activeNav === 'finances' && 'Finanzas'}
-                  {activeNav === 'marketing' && 'Marketing'}
-                  {activeNav === 'discounts' && 'Descuentos'}
-                </h1>
-                {(activeNav === 'discounts' || activeNav === 'marketing') && (
-                  <button className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                    <Plus size={14} /> {activeNav === 'discounts' ? 'Crear descuento' : 'Crear campaña'}
-                  </button>
-                )}
+              {showDiscountForm ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setShowDiscountForm(false)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Crear descuento</h1>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-6 space-y-5">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Código de descuento *</label>
+                      <input type="text" value={discountForm.code} onChange={e => setDiscountForm({...discountForm, code: e.target.value.toUpperCase()})} placeholder="Ej. VERANO20" className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green font-mono uppercase" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Tipo</label>
+                        <select value={discountForm.type} onChange={e => setDiscountForm({...discountForm, type: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green">
+                          <option value="percent">Porcentaje (%)</option>
+                          <option value="fixed">Monto fijo ($)</option>
+                          <option value="shipping">Envío gratis</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Valor *</label>
+                        <div className="relative">
+                          <input type="number" value={discountForm.value} onChange={e => setDiscountForm({...discountForm, value: e.target.value})} placeholder={discountForm.type === 'percent' ? '20' : '100'} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">{discountForm.type === 'percent' ? '%' : '$'}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Compra mínima (opcional)</label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
+                        <input type="number" value={discountForm.minPurchase} onChange={e => setDiscountForm({...discountForm, minPurchase: e.target.value})} placeholder="0" className="w-full pl-7 pr-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button onClick={() => setShowDiscountForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
+                      <button onClick={handleSaveDiscount} disabled={!discountForm.code || !discountForm.value} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear descuento</button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between mb-4">
+                    <h1 className="text-xl font-semibold text-gray-900">Descuentos</h1>
+                    <button onClick={() => setShowDiscountForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                      <Plus size={14} /> Crear descuento
+                    </button>
+                  </div>
+                  {discounts.length > 0 ? (
+                    <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden">
+                      <table className="w-full">
+                        <thead>
+                          <tr className="border-b border-gray-100 text-xs text-gray-500">
+                            <th className="text-left px-5 py-3 font-medium">Código</th>
+                            <th className="text-left px-5 py-3 font-medium">Descuento</th>
+                            <th className="text-left px-5 py-3 font-medium">Mínimo</th>
+                            <th className="text-center px-5 py-3 font-medium">Estado</th>
+                            <th className="px-5 py-3 w-10"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {discounts.map(d => (
+                            <tr key={d.id} className="border-b border-gray-50 hover:bg-gray-50/50">
+                              <td className="px-5 py-3 text-sm font-mono font-semibold text-gray-900">{d.code}</td>
+                              <td className="px-5 py-3 text-sm text-gray-700">
+                                {d.type === 'percent' ? `${d.value}%` : d.type === 'fixed' ? `$${d.value}` : 'Envío gratis'}
+                              </td>
+                              <td className="px-5 py-3 text-sm text-gray-500">{d.minPurchase ? `$${d.minPurchase}` : '—'}</td>
+                              <td className="px-5 py-3 text-center">
+                                <button onClick={() => handleToggleDiscount(d.id)} className={`text-xs px-2 py-0.5 rounded-full font-medium ${d.active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                                  {d.active ? 'Activo' : 'Inactivo'}
+                                </button>
+                              </td>
+                              <td className="px-5 py-3">
+                                <button onClick={() => handleDeleteDiscount(d.id)} className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={14} /></button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
+                      <Tag size={32} className="text-gray-300 mx-auto mb-3" />
+                      <p className="text-sm font-medium text-gray-900 mb-1">Crea tu primer descuento</p>
+                      <p className="text-xs text-gray-500 max-w-xs mx-auto mb-4">Ofrece códigos de descuento para atraer más clientes.</p>
+                      <button onClick={() => setShowDiscountForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
+                        <Plus size={14} /> Crear descuento
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ===== MARKETING ===== */}
+          {activeNav === 'marketing' && (
+            <div className="max-w-[800px]">
+              {showCampaignForm ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setShowCampaignForm(false)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Crear campaña</h1>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-6 space-y-5">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Nombre de la campaña *</label>
+                      <input type="text" value={campaignForm.name} onChange={e => setCampaignForm({...campaignForm, name: e.target.value})} placeholder="Ej. Promoción de verano" className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Tipo de campaña</label>
+                      <select value={campaignForm.type} onChange={e => setCampaignForm({...campaignForm, type: e.target.value})} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green">
+                        <option value="social">Redes sociales</option>
+                        <option value="email">Email marketing</option>
+                        <option value="ads">Anuncios pagados</option>
+                        <option value="seo">SEO / Contenido</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
+                      <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu campaña..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button onClick={() => setShowCampaignForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
+                      <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear campaña</button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between mb-4">
+                    <h1 className="text-xl font-semibold text-gray-900">Marketing</h1>
+                    <button onClick={() => setShowCampaignForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                      <Plus size={14} /> Crear campaña
+                    </button>
+                  </div>
+                  {campaigns.length > 0 ? (
+                    <div className="space-y-3">
+                      {campaigns.map(c => (
+                        <div key={c.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 flex items-center justify-between">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{c.name}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                                {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
+                              </span>
+                              <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+                            </div>
+                            {c.description && <p className="text-xs text-gray-400 mt-1 max-w-md truncate">{c.description}</p>}
+                          </div>
+                          <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={14} /></button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
+                      <Megaphone size={32} className="text-gray-300 mx-auto mb-3" />
+                      <p className="text-sm font-medium text-gray-900 mb-1">Crea tu primera campaña</p>
+                      <p className="text-xs text-gray-500 max-w-xs mx-auto mb-4">Llega a más clientes con campañas de marketing.</p>
+                      <button onClick={() => setShowCampaignForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
+                        <Plus size={14} /> Crear campaña
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ===== CONTENT ===== */}
+          {activeNav === 'content' && (
+            <div className="max-w-[800px]">
+              <h1 className="text-xl font-semibold text-gray-900 mb-4">Contenido</h1>
+              <div className="space-y-3">
+                {[
+                  { title: 'Páginas', desc: 'Crea páginas como "Sobre nosotros" o "Contacto"', icon: FileText, count: 4 },
+                  { title: 'Blog', desc: 'Escribe artículos para atraer tráfico a tu tienda', icon: Edit2, count: 0 },
+                ].map(item => (
+                  <div key={item.title} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center">
+                        <item.icon size={18} className="text-gray-500" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">{item.title}</p>
+                        <p className="text-xs text-gray-500">{item.desc}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{item.count}</span>
+                  </div>
+                ))}
               </div>
-              <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
-                {activeNav === 'discounts' && <Tag size={32} className="text-gray-300 mx-auto mb-3" />}
-                {activeNav === 'marketing' && <Megaphone size={32} className="text-gray-300 mx-auto mb-3" />}
-                {activeNav === 'finances' && <CreditCard size={32} className="text-gray-300 mx-auto mb-3" />}
-                {activeNav === 'content' && <FileText size={32} className="text-gray-300 mx-auto mb-3" />}
-                <p className="text-sm font-medium text-gray-900 mb-1">Próximamente</p>
-                <p className="text-xs text-gray-500">Esta sección estará disponible pronto.</p>
+            </div>
+          )}
+
+          {/* ===== FINANCES ===== */}
+          {activeNav === 'finances' && (
+            <div className="max-w-[800px]">
+              <h1 className="text-xl font-semibold text-gray-900 mb-4">Finanzas</h1>
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
+                {[
+                  { label: 'Ingresos totales', value: '$0.00' },
+                  { label: 'Pagos pendientes', value: '$0.00' },
+                  { label: 'Reembolsos', value: '$0.00' },
+                ].map(stat => (
+                  <div key={stat.label} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4">
+                    <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
+                    <p className="text-2xl font-semibold text-gray-900">{stat.value}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
+                <h3 className="text-sm font-semibold text-gray-900 mb-4">Transacciones recientes</h3>
+                <div className="text-center py-8">
+                  <CreditCard size={24} className="text-gray-300 mx-auto mb-2" />
+                  <p className="text-sm text-gray-500">No hay transacciones todavía</p>
+                  <p className="text-xs text-gray-400 mt-1">Cuando recibas pagos, aparecerán aquí.</p>
+                </div>
               </div>
             </div>
           )}
