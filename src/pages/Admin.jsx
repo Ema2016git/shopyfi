@@ -5,7 +5,7 @@ import {
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
   Eye, DollarSign, Store, Search, Bell, Menu, X, Tag, FileText,
   CreditCard, Globe, Paintbrush, CircleDot, ChevronUp, ExternalLink, LogOut,
-  Upload, ArrowLeft, Trash2, Edit2, Check, Image
+  Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -123,6 +123,39 @@ export default function Admin() {
   const handleLogout = () => {
     sessionStorage.removeItem('admin_unlocked')
     navigate('/')
+  }
+
+  const handleExportData = () => {
+    const data = {}
+    const keys = ['shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products', 'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery', 'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns', 'shopyfi_security_q', 'shopyfi_security_a']
+    keys.forEach(k => { const v = localStorage.getItem(k); if (v) data[k] = v })
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `shopyfi-backup-${new Date().toISOString().slice(0,10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImportData = () => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.json'
+    input.onchange = (e) => {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result)
+          Object.entries(data).forEach(([k, v]) => localStorage.setItem(k, v))
+          window.location.reload()
+        } catch { alert('Archivo inválido') }
+      }
+      reader.readAsText(file)
+    }
+    input.click()
   }
 
   const markDone = (id) => {
@@ -329,6 +362,14 @@ export default function Admin() {
             <ExternalLink size={16} strokeWidth={1.8} />
             <span>Ver tienda</span>
           </Link>
+          <button onClick={handleExportData} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-[#2a2a3e]/50 hover:text-white">
+            <Download size={16} strokeWidth={1.8} />
+            <span>Exportar datos</span>
+          </button>
+          <button onClick={handleImportData} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-[#2a2a3e]/50 hover:text-white">
+            <Upload size={16} strokeWidth={1.8} />
+            <span>Importar datos</span>
+          </button>
           <button onClick={handleLogout} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-red-500/20 hover:text-red-400 text-[#8c8c9a]">
             <LogOut size={16} strokeWidth={1.8} />
             <span>Cerrar sesión</span>
