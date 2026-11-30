@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
+import { syncToCloud } from '../lib/sync'
 import {
   Home, Package, ShoppingCart, Users, BarChart3, Megaphone,
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
@@ -112,12 +113,16 @@ export default function Admin() {
   const [showCampaignForm, setShowCampaignForm] = useState(false)
   const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '' })
 
+  const cloudSync = useCallback(() => { syncToCloud().catch(() => {}) }, [])
+
   useEffect(() => {
     localStorage.setItem('shopyfi_setup_done', JSON.stringify(setupDone))
-  }, [setupDone])
+    cloudSync()
+  }, [setupDone, cloudSync])
 
   useEffect(() => {
     localStorage.setItem('shopyfi_admin_products', JSON.stringify(adminProducts))
+    cloudSync()
   }, [adminProducts])
 
   const handleLogout = () => {
@@ -204,6 +209,7 @@ export default function Admin() {
     setStoreName(editName)
     setNameSaved(true)
     markDone('name')
+    cloudSync()
     setTimeout(() => setNameSaved(false), 2000)
   }
 
@@ -211,6 +217,7 @@ export default function Admin() {
     localStorage.setItem('shopyfi_theme', JSON.stringify(theme))
     setThemeSaved(true)
     markDone('theme')
+    cloudSync()
     setTimeout(() => setThemeSaved(false), 2000)
   }
 

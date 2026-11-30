@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Zap, ShieldCheck, ArrowLeft, KeyRound, Check, Copy } from 'lucide-react'
+import { loadStoreByPin } from '../lib/sync'
 
 export default function AdminPin({ onUnlock }) {
   const navigate = useNavigate()
@@ -49,18 +50,26 @@ export default function AdminPin({ onUnlock }) {
     )
   }
 
-  const checkPin = (fullPin) => {
+  const checkPin = async (fullPin) => {
     setLoading(true)
-    setTimeout(() => {
-      if (fullPin === correctPin) {
-        onUnlock()
-      } else {
-        setError(true)
-        setAttempts(a => a + 1)
-        setPin(['', '', '', ''])
-        setLoading(false)
-        inputs.current[0]?.focus()
+    if (fullPin === correctPin) {
+      setTimeout(() => onUnlock(), 400)
+      return
+    }
+    // Try loading from cloud if no local PIN
+    if (!correctPin) {
+      const loaded = await loadStoreByPin(fullPin)
+      if (loaded) {
+        setTimeout(() => { window.location.reload() }, 300)
+        return
       }
+    }
+    setTimeout(() => {
+      setError(true)
+      setAttempts(a => a + 1)
+      setPin(['', '', '', ''])
+      setLoading(false)
+      inputs.current[0]?.focus()
     }, 600)
   }
 
