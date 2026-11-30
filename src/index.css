@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1a1;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+
+.animate-shake {
+  animation: shake 0.4s ease-in-out;
+}
+
+@layer components {
+  .shopify-card {
+    @apply bg-white rounded-xl border border-shopify-border shadow-sm;
+  }
+  .shopify-btn-primary {
+    @apply bg-shopify-green hover:bg-shopify-green-hover text-white font-medium px-4 py-2 rounded-lg transition-colors duration-150;
+  }
+  .shopify-btn-secondary {
+    @apply bg-white hover:bg-gray-50 text-shopify-text font-medium px-4 py-2 rounded-lg border border-shopify-border transition-colors duration-150;
+  }
+  .shopify-input {
+    @apply w-full px-3 py-2 border border-shopify-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent transition-all;
+  }
+  .shopify-badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+}

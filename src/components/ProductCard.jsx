@@ -1,0 +1,31 @@
+import { Link } from 'react-router-dom'
+
+export default function ProductCard({ product }) {
+  return (
+    <Link to={`/tienda/producto/${product.id}`} className="group">
+      <div className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden mb-3">
+        <img
+          src={product.images[0]}
+          alt={product.name}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+        />
+        {product.badge && (
+          <span className={`absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+            product.badge === 'Oferta' ? 'bg-red-500 text-white' :
+            product.badge === 'Nuevo' ? 'bg-shopify-green text-white' :
+            'bg-gray-900 text-white'
+          }`}>
+            {product.badge}
+          </span>
+        )}
+      </div>
+      <h3 className="text-sm font-medium text-gray-900 group-hover:underline">{product.name}</h3>
+      <div className="flex items-center gap-2 mt-1">
+        <span className="text-sm font-semibold text-gray-900">${product.price}</span>
+        {product.comparePrice && (
+          <span className="text-sm text-gray-400 line-through">${product.comparePrice}</span>
+        )}
+      </div>
+    </Link>
+  )
+}
