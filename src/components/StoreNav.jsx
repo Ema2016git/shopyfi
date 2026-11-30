@@ -13,6 +13,7 @@ export default function StoreNav() {
   const navigate = useNavigate()
 
   const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
+  const themeColor = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}').primaryColor } catch { return null } })() || '#008060'
 
   const links = [
     { label: 'Inicio', to: '/tienda' },
@@ -47,7 +48,7 @@ export default function StoreNav() {
 
   return (
     <>
-      <div className="bg-shopify-green text-white text-center text-xs py-2 font-medium tracking-wide">
+      <div className="text-white text-center text-xs py-2 font-medium tracking-wide" style={{ backgroundColor: themeColor }}>
         Envío gratis en compras mayores a $499 🚚
       </div>
       <header className="sticky top-0 z-50 bg-white border-b border-gray-100">
@@ -84,7 +85,7 @@ export default function StoreNav() {
             <button onClick={() => setIsOpen(true)} className="relative text-gray-700 hover:text-gray-900">
               <ShoppingBag size={18} />
               {count > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-shopify-green text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 text-white text-[10px] font-bold rounded-full flex items-center justify-center" style={{ backgroundColor: themeColor }}>
                   {count}
                 </span>
               )}

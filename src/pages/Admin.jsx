@@ -52,6 +52,25 @@ export default function Admin() {
   const [editName, setEditName] = useState(storeName)
   const [nameSaved, setNameSaved] = useState(false)
 
+  // Theme state
+  const [themeCustomizing, setThemeCustomizing] = useState(false)
+  const [theme, setTheme] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shopyfi_theme') || 'null') || {
+        primaryColor: '#008060',
+        heroTitle: 'Estilo que habla por ti',
+        heroSubtitle: 'Descubre las últimas tendencias en ropa y accesorios.',
+        heroLabel: 'Nueva colección',
+        heroImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&h=900&fit=crop',
+        buttonStyle: 'rounded',
+        bannerTitle: 'Hasta 30% de descuento',
+        bannerSubtitle: 'En productos seleccionados. Por tiempo limitado.',
+        bannerImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop',
+      }
+    } catch { return { primaryColor: '#008060', heroTitle: 'Estilo que habla por ti', heroSubtitle: 'Descubre las últimas tendencias.', heroLabel: 'Nueva colección', heroImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&h=900&fit=crop', buttonStyle: 'rounded', bannerTitle: 'Hasta 30% de descuento', bannerSubtitle: 'En productos seleccionados.', bannerImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop' } }
+  })
+  const [themeSaved, setThemeSaved] = useState(false)
+
   useEffect(() => {
     localStorage.setItem('shopyfi_setup_done', JSON.stringify(setupDone))
   }, [setupDone])
@@ -110,6 +129,13 @@ export default function Admin() {
     setNameSaved(true)
     markDone('name')
     setTimeout(() => setNameSaved(false), 2000)
+  }
+
+  const handleSaveTheme = () => {
+    localStorage.setItem('shopyfi_theme', JSON.stringify(theme))
+    setThemeSaved(true)
+    markDone('theme')
+    setTimeout(() => setThemeSaved(false), 2000)
   }
 
   return (
@@ -216,6 +242,7 @@ export default function Admin() {
           <div className="flex-1" />
           {productSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Producto guardado</span>}
           {nameSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Guardado</span>}
+          {themeSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Tema guardado</span>}
           <button className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-200 transition-colors text-gray-500">
             <Bell size={18} />
           </button>
@@ -607,37 +634,165 @@ export default function Admin() {
           {/* ===== ONLINE STORE ===== */}
           {activeNav === 'online-store' && (
             <div className="max-w-[800px]">
-              <h1 className="text-xl font-semibold text-gray-900 mb-4">Tienda online</h1>
-              <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-900">Tema actual</h3>
-                    <p className="text-xs text-gray-500 mt-0.5">Dawn (predeterminado)</p>
+              {themeCustomizing ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setThemeCustomizing(false)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Personalizar tema</h1>
                   </div>
-                  <div className="flex gap-2">
-                    <Link to="/tienda" className="text-xs border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 inline-flex items-center gap-1">
-                      <Eye size={12} /> Vista previa
-                    </Link>
-                    <button onClick={() => markDone('theme')} className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg flex items-center gap-1">
-                      <Paintbrush size={12} /> Personalizar
+
+                  {/* Live preview */}
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden mb-4">
+                    <div className="relative h-40 overflow-hidden">
+                      <img src={theme.heroImage} alt="Preview" className="w-full h-full object-cover" />
+                      <div className="absolute inset-0 bg-black/40" />
+                      <div className="absolute inset-0 flex items-center px-6">
+                        <div className="text-white">
+                          <p className="text-[10px] uppercase tracking-widest text-white/70">{theme.heroLabel}</p>
+                          <p className="text-lg font-bold leading-tight mt-1">{theme.heroTitle}</p>
+                          <p className="text-[11px] text-white/70 mt-1">{theme.heroSubtitle}</p>
+                          <span className={`inline-block mt-2 text-[10px] font-semibold px-3 py-1 ${theme.buttonStyle === 'rounded' ? 'rounded-lg' : 'rounded-none'}`} style={{ backgroundColor: theme.primaryColor, color: 'white' }}>
+                            Ver catálogo
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="px-4 py-2 border-t border-gray-100 flex items-center justify-between">
+                      <span className="text-[10px] text-gray-400">Vista previa en vivo</span>
+                      <Link to="/tienda" className="text-[10px] text-shopify-green hover:underline flex items-center gap-1"><Eye size={10} /> Ver completa</Link>
+                    </div>
+                  </div>
+
+                  {/* Color */}
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-3">Color principal</h3>
+                    <div className="flex items-center gap-3">
+                      <input type="color" value={theme.primaryColor} onChange={e => setTheme({...theme, primaryColor: e.target.value})} className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer" />
+                      <input type="text" value={theme.primaryColor} onChange={e => setTheme({...theme, primaryColor: e.target.value})} className="w-28 px-3 py-2 border border-gray-200 rounded-lg text-sm font-mono" />
+                      <div className="flex gap-2 ml-2">
+                        {['#008060', '#5c6ac4', '#e63946', '#f4a261', '#2d3436', '#6c5ce7'].map(c => (
+                          <button key={c} onClick={() => setTheme({...theme, primaryColor: c})} className={`w-7 h-7 rounded-full border-2 transition-all ${theme.primaryColor === c ? 'border-gray-900 scale-110' : 'border-transparent hover:scale-105'}`} style={{ backgroundColor: c }} />
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-2">Se aplica a botones, links y acentos de tu tienda.</p>
+                  </div>
+
+                  {/* Hero section */}
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-3">Sección hero (inicio)</h3>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Etiqueta superior</label>
+                        <input type="text" value={theme.heroLabel} onChange={e => setTheme({...theme, heroLabel: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Título principal</label>
+                        <input type="text" value={theme.heroTitle} onChange={e => setTheme({...theme, heroTitle: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Subtítulo</label>
+                        <input type="text" value={theme.heroSubtitle} onChange={e => setTheme({...theme, heroSubtitle: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">URL de imagen del hero</label>
+                        <input type="url" value={theme.heroImage} onChange={e => setTheme({...theme, heroImage: e.target.value})} placeholder="https://..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Banner */}
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-3">Banner promocional</h3>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Título del banner</label>
+                        <input type="text" value={theme.bannerTitle} onChange={e => setTheme({...theme, bannerTitle: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Subtítulo del banner</label>
+                        <input type="text" value={theme.bannerSubtitle} onChange={e => setTheme({...theme, bannerSubtitle: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">URL de imagen del banner</label>
+                        <input type="url" value={theme.bannerImage} onChange={e => setTheme({...theme, bannerImage: e.target.value})} placeholder="https://..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Button style */}
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-3">Estilo de botones</h3>
+                    <div className="flex gap-3">
+                      <button onClick={() => setTheme({...theme, buttonStyle: 'rounded'})} className={`flex-1 py-3 border-2 rounded-xl text-sm font-medium transition-all ${theme.buttonStyle === 'rounded' ? 'border-shopify-green bg-green-50 text-shopify-green' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                        <span className="inline-block px-4 py-1.5 rounded-lg text-xs text-white mb-1" style={{ backgroundColor: theme.primaryColor }}>Botón</span>
+                        <p className="text-xs mt-1">Redondeado</p>
+                      </button>
+                      <button onClick={() => setTheme({...theme, buttonStyle: 'square'})} className={`flex-1 py-3 border-2 rounded-xl text-sm font-medium transition-all ${theme.buttonStyle === 'square' ? 'border-shopify-green bg-green-50 text-shopify-green' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                        <span className="inline-block px-4 py-1.5 rounded-none text-xs text-white mb-1" style={{ backgroundColor: theme.primaryColor }}>Botón</span>
+                        <p className="text-xs mt-1">Cuadrado</p>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Save */}
+                  <div className="flex justify-end gap-2 mb-8">
+                    <button onClick={() => setThemeCustomizing(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
+                    <button onClick={handleSaveTheme} className="px-6 py-2.5 bg-shopify-green hover:bg-shopify-green-hover text-white rounded-lg text-sm font-semibold transition-colors">
+                      Guardar tema
                     </button>
                   </div>
-                </div>
-                <div className="bg-gray-100 rounded-lg h-48 flex items-center justify-center overflow-hidden">
-                  <img src="https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&h=300&fit=crop" alt="Preview" className="w-full h-full object-cover opacity-60" />
-                </div>
-              </div>
-              <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">Páginas</h3>
-                <div className="space-y-2">
-                  {['Inicio', 'Catálogo', 'Producto', 'Contacto'].map(p => (
-                    <div key={p} className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-gray-50">
-                      <span className="text-sm text-gray-700">{p}</span>
-                      <span className="text-xs text-gray-400">Publicada</span>
+                </>
+              ) : (
+                <>
+                  <h1 className="text-xl font-semibold text-gray-900 mb-4">Tienda online</h1>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-gray-900">Tema actual</h3>
+                        <p className="text-xs text-gray-500 mt-0.5">Dawn (personalizado)</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <Link to="/tienda" className="text-xs border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 inline-flex items-center gap-1">
+                          <Eye size={12} /> Vista previa
+                        </Link>
+                        <button onClick={() => setThemeCustomizing(true)} className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg flex items-center gap-1">
+                          <Paintbrush size={12} /> Personalizar
+                        </button>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <div className="bg-gray-100 rounded-lg h-48 flex items-center justify-center overflow-hidden relative">
+                      <img src={theme.heroImage} alt="Preview" className="w-full h-full object-cover" />
+                      <div className="absolute inset-0 bg-black/30" />
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="text-white text-center">
+                          <p className="text-sm font-bold">{theme.heroTitle}</p>
+                          <span className="inline-block mt-1 text-[10px] font-semibold px-3 py-1 rounded" style={{ backgroundColor: theme.primaryColor }}>Ver catálogo</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <div className="w-3 h-3 rounded-full border border-gray-300" style={{ backgroundColor: theme.primaryColor }} />
+                        Color: {theme.primaryColor}
+                      </div>
+                      <span className="text-gray-300">·</span>
+                      <span className="text-xs text-gray-500">Botones: {theme.buttonStyle === 'rounded' ? 'Redondeados' : 'Cuadrados'}</span>
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-3">Páginas</h3>
+                    <div className="space-y-2">
+                      {['Inicio', 'Catálogo', 'Producto', 'Contacto'].map(p => (
+                        <div key={p} className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-gray-50">
+                          <span className="text-sm text-gray-700">{p}</span>
+                          <span className="text-xs text-gray-400">Publicada</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
