@@ -926,6 +926,13 @@ export default function Admin() {
                     <p className="text-xs text-gray-400 mt-2">Se aplica a botones, links y acentos de tu tienda.</p>
                   </div>
 
+                  {/* Announcement bar */}
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Barra de anuncio</h3>
+                    <p className="text-xs text-gray-400 mb-3">Se muestra arriba de la tienda. Déjala vacía si no quieres mostrarla.</p>
+                    <input type="text" value={theme.announcementBar || ''} onChange={e => setTheme({...theme, announcementBar: e.target.value})} placeholder="Ej. Envío gratis en compras +$499 🚚" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                  </div>
+
                   {/* Hero section */}
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
                     <h3 className="text-sm font-semibold text-gray-900 mb-3">Sección hero (inicio)</h3>

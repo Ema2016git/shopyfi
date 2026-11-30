@@ -13,7 +13,9 @@ export default function StoreNav() {
   const navigate = useNavigate()
 
   const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
-  const themeColor = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}').primaryColor } catch { return null } })() || '#008060'
+  const themeData = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}') } catch { return {} } })()
+  const themeColor = themeData.primaryColor || '#008060'
+  const announcementBar = themeData.announcementBar || ''
 
   const links = [
     { label: 'Inicio', to: '/tienda' },
@@ -48,9 +50,11 @@ export default function StoreNav() {
 
   return (
     <>
-      <div className="text-white text-center text-xs py-2 font-medium tracking-wide" style={{ backgroundColor: themeColor }}>
-        Envío gratis en compras mayores a $499 🚚
-      </div>
+      {announcementBar && (
+        <div className="text-white text-center text-xs py-2 font-medium tracking-wide" style={{ backgroundColor: themeColor }}>
+          {announcementBar}
+        </div>
+      )}
       <header className="sticky top-0 z-50 bg-white border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between h-14">
           <button onClick={() => setMenuOpen(!menuOpen)} className="lg:hidden text-gray-700">

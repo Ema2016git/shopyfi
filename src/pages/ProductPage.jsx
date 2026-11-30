@@ -192,9 +192,9 @@ export default function ProductPage() {
           {/* Trust badges */}
           <div className="mt-6 pt-6 border-t border-gray-100 space-y-3">
             {[
-              { icon: Truck, text: 'Envío gratis en compras +$499' },
-              { icon: RotateCcw, text: 'Devoluciones gratis por 30 días' },
-              { icon: Shield, text: 'Pago seguro garantizado' },
+              { icon: Truck, text: 'Envío a todo México' },
+              { icon: RotateCcw, text: 'Devoluciones disponibles' },
+              { icon: Shield, text: 'Pago seguro' },
             ].map(({ icon: Icon, text }) => (
               <div key={text} className="flex items-center gap-2.5 text-sm text-gray-500">
                 <Icon size={16} className="text-gray-400 flex-shrink-0" /> {text}
