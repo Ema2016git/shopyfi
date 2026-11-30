@@ -71,6 +71,34 @@ export default function Admin() {
   })
   const [themeSaved, setThemeSaved] = useState(false)
 
+  // Shipping state
+  const defaultShipping = [
+    { id: 1, name: 'Envío estándar', time: '3-5 días hábiles', price: 99 },
+    { id: 2, name: 'Envío express', time: '1-2 días hábiles', price: 199 },
+    { id: 3, name: 'Envío gratis (+$499)', time: '3-5 días hábiles', price: 0 },
+  ]
+  const [shippingRates, setShippingRates] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_shipping') || 'null') || defaultShipping } catch { return defaultShipping }
+  })
+  const [showShippingForm, setShowShippingForm] = useState(false)
+  const [shippingForm, setShippingForm] = useState({ name: '', time: '', price: '' })
+  const [shippingSaved, setShippingSaved] = useState(false)
+  const [deliveryOptions, setDeliveryOptions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_delivery') || 'null') || { pickup: false, local: false } } catch { return { pickup: false, local: false } }
+  })
+
+  // Notifications state
+  const [notifications, setNotifications] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shopyfi_notifications') || 'null') || {
+        orderConfirm: true, orderShipped: true, orderDelivered: true, abandoned: false, accountCreated: true,
+        adminNewOrder: true, adminLowStock: false,
+      }
+    } catch {
+      return { orderConfirm: true, orderShipped: true, orderDelivered: true, abandoned: false, accountCreated: true, adminNewOrder: true, adminLowStock: false }
+    }
+  })
+
   useEffect(() => {
     localStorage.setItem('shopyfi_setup_done', JSON.stringify(setupDone))
   }, [setupDone])
@@ -136,6 +164,36 @@ export default function Admin() {
     setThemeSaved(true)
     markDone('theme')
     setTimeout(() => setThemeSaved(false), 2000)
+  }
+
+  const handleAddShippingRate = () => {
+    if (!shippingForm.name) return
+    const newRate = { id: Date.now(), name: shippingForm.name, time: shippingForm.time || 'Sin especificar', price: Number(shippingForm.price) || 0 }
+    const updated = [...shippingRates, newRate]
+    setShippingRates(updated)
+    localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+    setShippingForm({ name: '', time: '', price: '' })
+    setShowShippingForm(false)
+    setShippingSaved(true)
+    setTimeout(() => setShippingSaved(false), 2000)
+  }
+
+  const handleDeleteShippingRate = (id) => {
+    const updated = shippingRates.filter(r => r.id !== id)
+    setShippingRates(updated)
+    localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+  }
+
+  const handleToggleDelivery = (key) => {
+    const updated = { ...deliveryOptions, [key]: !deliveryOptions[key] }
+    setDeliveryOptions(updated)
+    localStorage.setItem('shopyfi_delivery', JSON.stringify(updated))
+  }
+
+  const handleToggleNotification = (key) => {
+    const updated = { ...notifications, [key]: !notifications[key] }
+    setNotifications(updated)
+    localStorage.setItem('shopyfi_notifications', JSON.stringify(updated))
   }
 
   return (
@@ -243,6 +301,7 @@ export default function Admin() {
           {productSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Producto guardado</span>}
           {nameSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Guardado</span>}
           {themeSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Tema guardado</span>}
+          {shippingSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Envío guardado</span>}
           <button className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-200 transition-colors text-gray-500">
             <Bell size={18} />
           </button>
@@ -605,44 +664,82 @@ export default function Admin() {
               ) : settingsView === 'shipping' ? (
                 <>
                   <div className="flex items-center gap-3 mb-4">
-                    <button onClick={() => setSettingsView(null)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <button onClick={() => { setSettingsView(null); setShowShippingForm(false) }} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
                     <h1 className="text-xl font-semibold text-gray-900">Envío y entrega</h1>
                   </div>
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
-                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Zona de envío principal</h3>
-                    <p className="text-xs text-gray-500 mb-4">Configura las tarifas de envío para tus clientes.</p>
-                    <div className="space-y-3">
-                      {[
-                        { name: 'Envío estándar', time: '3-5 días hábiles', price: '$99' },
-                        { name: 'Envío express', time: '1-2 días hábiles', price: '$199' },
-                        { name: 'Envío gratis (+$499)', time: '3-5 días hábiles', price: 'Gratis' },
-                      ].map(rate => (
-                        <div key={rate.name} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
-                          <div>
-                            <p className="text-sm font-medium text-gray-900">{rate.name}</p>
-                            <p className="text-xs text-gray-500">{rate.time}</p>
-                          </div>
-                          <span className="text-sm font-semibold text-gray-900">{rate.price}</span>
-                        </div>
-                      ))}
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-gray-900">Tarifas de envío</h3>
+                        <p className="text-xs text-gray-500 mt-0.5">Configura cuánto cobras por envío.</p>
+                      </div>
+                      <button onClick={() => setShowShippingForm(true)} className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1">
+                        <Plus size={12} /> Agregar tarifa
+                      </button>
                     </div>
+
+                    {showShippingForm && (
+                      <div className="border border-shopify-green/30 bg-green-50/30 rounded-lg p-4 mb-4 space-y-3">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Nombre de la tarifa *</label>
+                          <input type="text" value={shippingForm.name} onChange={e => setShippingForm({...shippingForm, name: e.target.value})} placeholder="Ej. Envío estándar" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Tiempo de entrega</label>
+                            <input type="text" value={shippingForm.time} onChange={e => setShippingForm({...shippingForm, time: e.target.value})} placeholder="Ej. 3-5 días hábiles" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Precio ($)</label>
+                            <input type="number" value={shippingForm.price} onChange={e => setShippingForm({...shippingForm, price: e.target.value})} placeholder="0 = gratis" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                          </div>
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button onClick={() => { setShowShippingForm(false); setShippingForm({ name: '', time: '', price: '' }) }} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs hover:bg-gray-50">Cancelar</button>
+                          <button onClick={handleAddShippingRate} disabled={!shippingForm.name} className="px-3 py-1.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors">Guardar</button>
+                        </div>
+                      </div>
+                    )}
+
+                    {shippingRates.length > 0 ? (
+                      <div className="space-y-2">
+                        {shippingRates.map(rate => (
+                          <div key={rate.id} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{rate.name}</p>
+                              <p className="text-xs text-gray-500">{rate.time}</p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className="text-sm font-semibold text-gray-900">{rate.price === 0 ? 'Gratis' : `$${rate.price}`}</span>
+                              <button onClick={() => handleDeleteShippingRate(rate.id)} className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={14} /></button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-8">
+                        <Package size={24} className="text-gray-300 mx-auto mb-2" />
+                        <p className="text-xs text-gray-500">No hay tarifas de envío. Agrega una para que tus clientes puedan recibir sus pedidos.</p>
+                      </div>
+                    )}
                   </div>
+
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
                     <h3 className="text-sm font-semibold text-gray-900 mb-1">Opciones de entrega</h3>
                     <p className="text-xs text-gray-500 mb-4">Configura cómo se entregan los pedidos.</p>
                     <div className="space-y-3">
                       {[
-                        { label: 'Recoger en tienda', desc: 'Los clientes recogen su pedido en tu ubicación', enabled: false },
-                        { label: 'Entrega local', desc: 'Entregas dentro de tu ciudad o zona', enabled: false },
+                        { key: 'pickup', label: 'Recoger en tienda', desc: 'Los clientes recogen su pedido en tu ubicación' },
+                        { key: 'local', label: 'Entrega local', desc: 'Entregas dentro de tu ciudad o zona' },
                       ].map(opt => (
-                        <div key={opt.label} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100">
+                        <div key={opt.key} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
                           <div>
                             <p className="text-sm font-medium text-gray-900">{opt.label}</p>
                             <p className="text-xs text-gray-500">{opt.desc}</p>
                           </div>
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${opt.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                            {opt.enabled ? 'Activo' : 'Inactivo'}
-                          </span>
+                          <button onClick={() => handleToggleDelivery(opt.key)} className={`w-9 h-5 rounded-full relative transition-colors ${deliveryOptions[opt.key] ? 'bg-shopify-green' : 'bg-gray-300'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${deliveryOptions[opt.key] ? 'right-0.5' : 'left-0.5'}`} />
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -659,20 +756,20 @@ export default function Admin() {
                     <p className="text-xs text-gray-500 mb-4">Emails automáticos que reciben tus clientes.</p>
                     <div className="space-y-2">
                       {[
-                        { label: 'Confirmación de pedido', desc: 'Se envía cuando un cliente hace una compra', on: true },
-                        { label: 'Pedido enviado', desc: 'Se envía cuando marcas un pedido como enviado', on: true },
-                        { label: 'Pedido entregado', desc: 'Se envía cuando se confirma la entrega', on: true },
-                        { label: 'Carrito abandonado', desc: 'Recordatorio para clientes que no completaron su compra', on: false },
-                        { label: 'Cuenta creada', desc: 'Bienvenida cuando un cliente crea una cuenta', on: true },
+                        { key: 'orderConfirm', label: 'Confirmación de pedido', desc: 'Se envía cuando un cliente hace una compra' },
+                        { key: 'orderShipped', label: 'Pedido enviado', desc: 'Se envía cuando marcas un pedido como enviado' },
+                        { key: 'orderDelivered', label: 'Pedido entregado', desc: 'Se envía cuando se confirma la entrega' },
+                        { key: 'abandoned', label: 'Carrito abandonado', desc: 'Recordatorio para clientes que no completaron su compra' },
+                        { key: 'accountCreated', label: 'Cuenta creada', desc: 'Bienvenida cuando un cliente crea una cuenta' },
                       ].map(n => (
-                        <div key={n.label} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
+                        <div key={n.key} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
                           <div>
                             <p className="text-sm font-medium text-gray-900">{n.label}</p>
                             <p className="text-xs text-gray-500">{n.desc}</p>
                           </div>
-                          <div className={`w-9 h-5 rounded-full relative cursor-pointer transition-colors ${n.on ? 'bg-shopify-green' : 'bg-gray-300'}`}>
-                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${n.on ? 'right-0.5' : 'left-0.5'}`} />
-                          </div>
+                          <button onClick={() => handleToggleNotification(n.key)} className={`w-9 h-5 rounded-full relative transition-colors ${notifications[n.key] ? 'bg-shopify-green' : 'bg-gray-300'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${notifications[n.key] ? 'right-0.5' : 'left-0.5'}`} />
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -682,17 +779,17 @@ export default function Admin() {
                     <p className="text-xs text-gray-500 mb-4">Emails que tú recibes sobre tu tienda.</p>
                     <div className="space-y-2">
                       {[
-                        { label: 'Nuevo pedido', desc: 'Recibe un aviso cada vez que un cliente compra', on: true },
-                        { label: 'Inventario bajo', desc: 'Aviso cuando un producto tenga pocas unidades', on: false },
+                        { key: 'adminNewOrder', label: 'Nuevo pedido', desc: 'Recibe un aviso cada vez que un cliente compra' },
+                        { key: 'adminLowStock', label: 'Inventario bajo', desc: 'Aviso cuando un producto tenga pocas unidades' },
                       ].map(n => (
-                        <div key={n.label} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
+                        <div key={n.key} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
                           <div>
                             <p className="text-sm font-medium text-gray-900">{n.label}</p>
                             <p className="text-xs text-gray-500">{n.desc}</p>
                           </div>
-                          <div className={`w-9 h-5 rounded-full relative cursor-pointer transition-colors ${n.on ? 'bg-shopify-green' : 'bg-gray-300'}`}>
-                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${n.on ? 'right-0.5' : 'left-0.5'}`} />
-                          </div>
+                          <button onClick={() => handleToggleNotification(n.key)} className={`w-9 h-5 rounded-full relative transition-colors ${notifications[n.key] ? 'bg-shopify-green' : 'bg-gray-300'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${notifications[n.key] ? 'right-0.5' : 'left-0.5'}`} />
+                          </button>
                         </div>
                       ))}
                     </div>
