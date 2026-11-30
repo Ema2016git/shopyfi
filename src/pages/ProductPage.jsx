@@ -8,7 +8,7 @@ import ProductCard from '../components/ProductCard'
 export default function ProductPage() {
   const { id } = useParams()
   const products = getProducts()
-  const product = products.find(p => p.id === Number(id))
+  const product = products.find(p => String(p.id) === id)
   const { addItem } = useCart()
 
   const [mainImage, setMainImage] = useState(0)
@@ -16,6 +16,7 @@ export default function ProductPage() {
   const [selectedColor, setSelectedColor] = useState('')
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
+  const [customText, setCustomText] = useState('')
 
   if (!product) {
     return (
@@ -27,7 +28,7 @@ export default function ProductPage() {
   }
 
   const handleAdd = () => {
-    addItem(product, qty, selectedSize, selectedColor)
+    addItem(product, qty, selectedSize, selectedColor, customText)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
   }
@@ -150,6 +151,21 @@ export default function ProductPage() {
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Customization */}
+          {product.customizable && (
+            <div className="mt-5">
+              <p className="text-sm font-medium text-gray-900 mb-2">✏️ Personalización</p>
+              <textarea
+                value={customText}
+                onChange={(e) => setCustomText(e.target.value)}
+                placeholder={product.customLabel || 'Escribe tu personalización'}
+                rows={2}
+                className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent resize-none"
+              />
+              <p className="text-xs text-gray-400 mt-1">Este texto se aplicará a tu producto.</p>
             </div>
           )}
 

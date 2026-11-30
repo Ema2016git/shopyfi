@@ -68,6 +68,9 @@ export default function CartDrawer() {
                         {[item.size, item.color].filter(Boolean).join(' / ')}
                       </p>
                     )}
+                    {item.customText && (
+                      <p className="text-xs text-purple-500 mt-0.5">✏️ {item.customText}</p>
+                    )}
                     <p className="text-sm font-semibold text-gray-900 mt-1">${item.product.price}</p>
                     <div className="flex items-center gap-2 mt-2">
                       <button onClick={() => updateQty(item.key, item.qty - 1)} className="w-7 h-7 border border-gray-200 rounded flex items-center justify-center hover:bg-gray-50">

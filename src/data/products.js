@@ -14,6 +14,8 @@ export function getProducts() {
       colors: p.colors || [],
       description: p.description || '',
       inStock: p.inStock !== false,
+      customizable: p.customizable || false,
+      customLabel: p.customLabel || 'Escribe tu personalización',
     }))
   } catch {
     return []

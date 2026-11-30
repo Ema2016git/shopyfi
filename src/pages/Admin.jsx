@@ -43,7 +43,7 @@ export default function Admin() {
     try { return JSON.parse(localStorage.getItem('shopyfi_admin_products') || '[]') } catch { return [] }
   })
   const [showProductForm, setShowProductForm] = useState(false)
-  const [productForm, setProductForm] = useState({ name: '', price: '', description: '', category: 'Ropa', image: '' })
+  const [productForm, setProductForm] = useState({ name: '', price: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
   const [productSaved, setProductSaved] = useState(false)
 
   // Settings state
@@ -130,16 +130,18 @@ export default function Admin() {
   const handleSaveProduct = () => {
     if (!productForm.name || !productForm.price) return
     const newProduct = {
-      id: Date.now(),
+      id: Date.now() + Math.random().toString(36).slice(2, 6),
       name: productForm.name,
       price: Number(productForm.price),
       description: productForm.description,
       category: productForm.category,
       image: productForm.image || `https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&h=400&fit=crop`,
+      customizable: productForm.customizable,
+      customLabel: productForm.customLabel || 'Escribe tu personalización',
       createdAt: new Date().toISOString(),
     }
     setAdminProducts(prev => [...prev, newProduct])
-    setProductForm({ name: '', price: '', description: '', category: 'Ropa', image: '' })
+    setProductForm({ name: '', price: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
     setShowProductForm(false)
     setProductSaved(true)
     markDone('product')
@@ -462,6 +464,23 @@ export default function Admin() {
                       <input type="url" value={productForm.image} onChange={e => setProductForm({...productForm, image: e.target.value})} placeholder="https://..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent" />
                       <p className="text-xs text-gray-400 mt-1">Si no pones una, se usará una imagen por defecto.</p>
                     </div>
+                    <div className="border border-gray-200 rounded-lg p-4 bg-gray-50/50">
+                      <div className="flex items-center justify-between mb-2">
+                        <div>
+                          <p className="text-sm font-medium text-gray-700">Producto personalizable</p>
+                          <p className="text-xs text-gray-400">El cliente podrá escribir un texto (nombre, dedicatoria, etc.)</p>
+                        </div>
+                        <button type="button" onClick={() => setProductForm({...productForm, customizable: !productForm.customizable})} className={`w-9 h-5 rounded-full relative transition-colors ${productForm.customizable ? 'bg-shopify-green' : 'bg-gray-300'}`}>
+                          <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${productForm.customizable ? 'right-0.5' : 'left-0.5'}`} />
+                        </button>
+                      </div>
+                      {productForm.customizable && (
+                        <div className="mt-3">
+                          <label className="block text-xs font-medium text-gray-600 mb-1">Instrucción para el cliente</label>
+                          <input type="text" value={productForm.customLabel} onChange={e => setProductForm({...productForm, customLabel: e.target.value})} placeholder="Ej. Escribe el nombre que quieres en la playera" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green bg-white" />
+                        </div>
+                      )}
+                    </div>
                     <div className="flex justify-end gap-2 pt-2">
                       <button onClick={() => setShowProductForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
                       <button onClick={handleSaveProduct} disabled={!productForm.name || !productForm.price} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">
@@ -501,6 +520,7 @@ export default function Admin() {
                                   <div>
                                     <p className="text-sm font-medium text-gray-900">{p.name}</p>
                                     {p.description && <p className="text-xs text-gray-400 truncate max-w-[200px]">{p.description}</p>}
+                                    {p.customizable && <span className="inline-block text-[10px] bg-purple-100 text-purple-600 px-1.5 py-0.5 rounded mt-0.5">Personalizable</span>}
                                   </div>
                                 </div>
                               </td>
