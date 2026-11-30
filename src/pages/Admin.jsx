@@ -602,6 +602,138 @@ export default function Admin() {
                     <p className="text-xs text-gray-400 mt-2">Después de agregar tu dominio, necesitarás configurar los registros DNS.</p>
                   </div>
                 </>
+              ) : settingsView === 'shipping' ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setSettingsView(null)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Envío y entrega</h1>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Zona de envío principal</h3>
+                    <p className="text-xs text-gray-500 mb-4">Configura las tarifas de envío para tus clientes.</p>
+                    <div className="space-y-3">
+                      {[
+                        { name: 'Envío estándar', time: '3-5 días hábiles', price: '$99' },
+                        { name: 'Envío express', time: '1-2 días hábiles', price: '$199' },
+                        { name: 'Envío gratis (+$499)', time: '3-5 días hábiles', price: 'Gratis' },
+                      ].map(rate => (
+                        <div key={rate.name} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{rate.name}</p>
+                            <p className="text-xs text-gray-500">{rate.time}</p>
+                          </div>
+                          <span className="text-sm font-semibold text-gray-900">{rate.price}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Opciones de entrega</h3>
+                    <p className="text-xs text-gray-500 mb-4">Configura cómo se entregan los pedidos.</p>
+                    <div className="space-y-3">
+                      {[
+                        { label: 'Recoger en tienda', desc: 'Los clientes recogen su pedido en tu ubicación', enabled: false },
+                        { label: 'Entrega local', desc: 'Entregas dentro de tu ciudad o zona', enabled: false },
+                      ].map(opt => (
+                        <div key={opt.label} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{opt.label}</p>
+                            <p className="text-xs text-gray-500">{opt.desc}</p>
+                          </div>
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${opt.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                            {opt.enabled ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : settingsView === 'notifications' ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setSettingsView(null)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Notificaciones</h1>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Notificaciones al cliente</h3>
+                    <p className="text-xs text-gray-500 mb-4">Emails automáticos que reciben tus clientes.</p>
+                    <div className="space-y-2">
+                      {[
+                        { label: 'Confirmación de pedido', desc: 'Se envía cuando un cliente hace una compra', on: true },
+                        { label: 'Pedido enviado', desc: 'Se envía cuando marcas un pedido como enviado', on: true },
+                        { label: 'Pedido entregado', desc: 'Se envía cuando se confirma la entrega', on: true },
+                        { label: 'Carrito abandonado', desc: 'Recordatorio para clientes que no completaron su compra', on: false },
+                        { label: 'Cuenta creada', desc: 'Bienvenida cuando un cliente crea una cuenta', on: true },
+                      ].map(n => (
+                        <div key={n.label} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{n.label}</p>
+                            <p className="text-xs text-gray-500">{n.desc}</p>
+                          </div>
+                          <div className={`w-9 h-5 rounded-full relative cursor-pointer transition-colors ${n.on ? 'bg-shopify-green' : 'bg-gray-300'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${n.on ? 'right-0.5' : 'left-0.5'}`} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Notificaciones al administrador</h3>
+                    <p className="text-xs text-gray-500 mb-4">Emails que tú recibes sobre tu tienda.</p>
+                    <div className="space-y-2">
+                      {[
+                        { label: 'Nuevo pedido', desc: 'Recibe un aviso cada vez que un cliente compra', on: true },
+                        { label: 'Inventario bajo', desc: 'Aviso cuando un producto tenga pocas unidades', on: false },
+                      ].map(n => (
+                        <div key={n.label} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{n.label}</p>
+                            <p className="text-xs text-gray-500">{n.desc}</p>
+                          </div>
+                          <div className={`w-9 h-5 rounded-full relative cursor-pointer transition-colors ${n.on ? 'bg-shopify-green' : 'bg-gray-300'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full absolute top-0.5 transition-all shadow-sm ${n.on ? 'right-0.5' : 'left-0.5'}`} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : settingsView === 'users' ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setSettingsView(null)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Usuarios y permisos</h1>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Propietario de la tienda</h3>
+                    <p className="text-xs text-gray-500 mb-4">La persona con acceso total a la tienda.</p>
+                    <div className="flex items-center gap-3 py-3 px-4 rounded-lg border border-gray-100">
+                      <div className="w-10 h-10 bg-shopify-green rounded-full flex items-center justify-center text-white font-bold text-sm">
+                        {storeName.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">Administrador</p>
+                        <p className="text-xs text-gray-500">Acceso completo · PIN protegido</p>
+                      </div>
+                      <span className="ml-auto text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Propietario</span>
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-gray-900">Personal</h3>
+                        <p className="text-xs text-gray-500">Invita a otras personas a ayudar a administrar tu tienda.</p>
+                      </div>
+                      <button className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1">
+                        <Plus size={12} /> Invitar
+                      </button>
+                    </div>
+                    <div className="text-center py-8">
+                      <Users size={24} className="text-gray-300 mx-auto mb-2" />
+                      <p className="text-xs text-gray-500">No has invitado a nadie todavía.</p>
+                    </div>
+                  </div>
+                </>
               ) : (
                 <>
                   <h1 className="text-xl font-semibold text-gray-900 mb-4">Configuración</h1>
@@ -609,10 +741,10 @@ export default function Admin() {
                     {[
                       { icon: Store, title: 'Detalles de la tienda', desc: 'Nombre, dirección, moneda y más', view: 'store-details' },
                       { icon: CreditCard, title: 'Pagos', desc: 'Proveedores de pago aceptados', view: 'payments' },
-                      { icon: Package, title: 'Envío y entrega', desc: 'Tarifas y zonas de envío', view: null },
+                      { icon: Package, title: 'Envío y entrega', desc: 'Tarifas y zonas de envío', view: 'shipping' },
                       { icon: Globe, title: 'Dominios', desc: 'Administra los dominios de tu tienda', view: 'domains' },
-                      { icon: Bell, title: 'Notificaciones', desc: 'Emails automáticos a clientes y staff', view: null },
-                      { icon: Users, title: 'Usuarios y permisos', desc: 'Administra quién puede acceder a tu tienda', view: null },
+                      { icon: Bell, title: 'Notificaciones', desc: 'Emails automáticos a clientes y staff', view: 'notifications' },
+                      { icon: Users, title: 'Usuarios y permisos', desc: 'Administra quién puede acceder a tu tienda', view: 'users' },
                     ].map(({ icon: Icon, title, desc, view }) => (
                       <button key={title} onClick={() => view && setSettingsView(view)} className="w-full flex items-center gap-4 bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 hover:bg-gray-50 transition-colors text-left">
                         <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
