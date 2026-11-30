@@ -24,45 +24,18 @@ export default function AdminPin({ onUnlock }) {
     inputs.current[0]?.focus()
   }, [])
 
-  if (!correctPin) {
-    return (
-      <div className="min-h-screen bg-[#1a1a2e] flex items-center justify-center px-4">
-        <div className="w-full max-w-xs text-center">
-          <div className="w-16 h-16 bg-shopify-green rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <Zap size={32} className="text-white" />
-          </div>
-          <h1 className="text-xl font-semibold text-white mb-2">No tienes una tienda</h1>
-          <p className="text-sm text-gray-400 mb-6">Crea tu cuenta primero para acceder al panel de administración.</p>
-          <button
-            onClick={() => navigate('/iniciar')}
-            className="w-full bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold py-3 rounded-xl text-sm transition-colors"
-          >
-            Crear mi tienda
-          </button>
-          <button
-            onClick={() => navigate('/')}
-            className="mt-3 flex items-center justify-center gap-1 text-sm text-gray-500 hover:text-white transition-colors mx-auto"
-          >
-            <ArrowLeft size={14} /> Volver al inicio
-          </button>
-        </div>
-      </div>
-    )
-  }
-
   const checkPin = async (fullPin) => {
     setLoading(true)
-    if (fullPin === correctPin) {
+    // If we have a local PIN, check against it
+    if (correctPin && fullPin === correctPin) {
       setTimeout(() => onUnlock(), 400)
       return
     }
-    // Try loading from cloud if no local PIN
-    if (!correctPin) {
-      const loaded = await loadStoreByPin(fullPin)
-      if (loaded) {
-        setTimeout(() => { window.location.reload() }, 300)
-        return
-      }
+    // Always try cloud — works for new devices AND verifies PIN
+    const loaded = await loadStoreByPin(fullPin)
+    if (loaded) {
+      setTimeout(() => { window.location.reload() }, 300)
+      return
     }
     setTimeout(() => {
       setError(true)
@@ -160,6 +133,18 @@ export default function AdminPin({ onUnlock }) {
           <ShieldCheck size={14} />
           Acceso protegido
         </div>
+
+        {!correctPin && (
+          <div className="mt-4 text-center">
+            <p className="text-xs text-gray-500 mb-2">Si ya tienes tienda, ingresa tu PIN para sincronizar.</p>
+            <button
+              onClick={() => navigate('/iniciar')}
+              className="text-xs text-shopify-green hover:underline transition-colors"
+            >
+              ¿No tienes tienda? Crea una aquí
+            </button>
+          </div>
+        )}
 
         {/* Recovery modal */}
         {recovering && (
