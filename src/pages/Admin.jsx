@@ -6,8 +6,9 @@ import {
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
   Eye, DollarSign, Store, Search, Bell, Menu, X, Tag, FileText,
   CreditCard, Globe, Paintbrush, CircleDot, ChevronUp, ExternalLink, LogOut,
-  Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download
+  Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download, MousePointer2
 } from 'lucide-react'
+import StoreBuilder from '../components/StoreBuilder'
 
 const NAV_ITEMS = [
   { icon: Home, label: 'Inicio', id: 'home' },
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
 
 const SALES_CHANNELS = [
   { icon: Globe, label: 'Tienda online', id: 'online-store' },
+  { icon: MousePointer2, label: 'Editor Visual', id: 'builder', badge: 'PRIME' },
 ]
 
 export default function Admin() {
@@ -341,7 +343,7 @@ export default function Admin() {
               Canales de venta
             </button>
           </div>
-          {channelsOpen && SALES_CHANNELS.map(({ icon: Icon, label, id }) => (
+          {channelsOpen && SALES_CHANNELS.map(({ icon: Icon, label, id, badge }) => (
             <button
               key={id}
               onClick={() => { setActiveNav(id); setSettingsView(null) }}
@@ -351,6 +353,7 @@ export default function Admin() {
             >
               <Icon size={16} strokeWidth={1.8} />
               <span className="flex-1 text-left">{label}</span>
+              {badge && <span className="text-[9px] bg-gradient-to-r from-blue-500 to-purple-500 text-white px-1.5 py-0.5 rounded-full font-bold">{badge}</span>}
             </button>
           ))}
         </nav>
@@ -1148,6 +1151,13 @@ export default function Admin() {
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {/* ===== BUILDER (PRIME) ===== */}
+          {activeNav === 'builder' && (
+            <div className="h-[calc(100vh-64px)] -m-6 -mb-6">
+              <StoreBuilder onSave={cloudSync} />
             </div>
           )}
 

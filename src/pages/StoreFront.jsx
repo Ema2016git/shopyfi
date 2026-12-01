@@ -55,160 +55,209 @@ export default function StoreFront() {
   const bannerSubtitle = t.bannerSubtitle || ''
   const bannerImage = t.bannerImage || ''
   const hasBanner = bannerTitle && bannerImage
-  const hasHeroText = heroTitle || heroLabel
 
-  return (
-    <div>
-      {/* Hero */}
-      <section className="relative h-[70vh] min-h-[500px] overflow-hidden">
-        <img
-          src={heroImage}
-          alt="Hero"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-black/40" />
-        <div className="relative h-full flex items-center">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 w-full">
-            <div className="max-w-lg text-white">
-              {heroLabel && <p className="text-sm font-medium uppercase tracking-widest mb-3 text-white/80">{heroLabel}</p>}
-              {heroTitle && <h1 className="text-4xl sm:text-5xl font-bold leading-tight">{heroTitle}</h1>}
-              {heroSubtitle && <p className="text-base text-white/80 mt-3">{heroSubtitle}</p>}
-              {hasProducts && (
-                <Link
-                  to="/tienda/catalogo"
-                  className={`inline-flex items-center gap-2 font-semibold px-6 py-3 ${btnRadius} text-sm mt-6 transition-colors`}
-                  style={{ backgroundColor: primaryColor, color: 'white' }}
-                >
-                  Ver catálogo <ArrowRight size={14} />
-                </Link>
-              )}
+  // Builder sections
+  let sections = null
+  try { sections = JSON.parse(localStorage.getItem('shopyfi_sections')) } catch {}
+
+  const renderHero = () => (
+    <section key="hero" className="relative h-[70vh] min-h-[500px] overflow-hidden">
+      <img src={heroImage} alt="Hero" className="absolute inset-0 w-full h-full object-cover" />
+      <div className="absolute inset-0 bg-black/40" />
+      <div className="relative h-full flex items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 w-full">
+          <div className="max-w-lg text-white">
+            {heroLabel && <p className="text-sm font-medium uppercase tracking-widest mb-3 text-white/80">{heroLabel}</p>}
+            {heroTitle && <h1 className="text-4xl sm:text-5xl font-bold leading-tight">{heroTitle}</h1>}
+            {heroSubtitle && <p className="text-base text-white/80 mt-3">{heroSubtitle}</p>}
+            {hasProducts && (
+              <Link to="/tienda/catalogo" className={`inline-flex items-center gap-2 font-semibold px-6 py-3 ${btnRadius} text-sm mt-6 transition-colors`} style={{ backgroundColor: primaryColor, color: 'white' }}>
+                Ver catálogo <ArrowRight size={14} />
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+
+  const renderCategories = (cfg) => (
+    <section key="categories" className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div className="flex items-center justify-between mb-8">
+        <h2 className="text-2xl font-bold text-gray-900">{cfg?.title || 'Categorías'}</h2>
+        <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">Ver todo <ArrowRight size={14} /></Link>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {collections.map((col) => (
+          <Link key={col.id} to={`/tienda/catalogo?cat=${col.name}`} className="relative aspect-[4/3] rounded-xl overflow-hidden group">
+            <img src={col.image} alt={col.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <div className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition-colors" />
+            <div className="relative h-full flex items-end p-5"><h3 className="text-white text-lg font-semibold">{col.name}</h3></div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
+
+  const renderProducts = (cfg) => {
+    const limit = cfg?.limit || 8
+    const shown = products.slice(0, limit)
+    return (
+      <section key="products" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+        <div className="flex items-center justify-between mb-8">
+          <h2 className="text-2xl font-bold text-gray-900">{cfg?.title || 'Productos'}</h2>
+          <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">Ver todo <ArrowRight size={14} /></Link>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+          {shown.map((p) => <ProductCard key={p.id} product={p} />)}
+        </div>
+      </section>
+    )
+  }
+
+  const renderPromotions = () => promotions.length > 0 ? (
+    <section key="promotions" className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+      <div className={`grid grid-cols-1 ${promotions.length > 1 ? 'sm:grid-cols-2' : ''} gap-4`}>
+        {promotions.map(promo => (
+          <Link key={promo.id} to="/tienda/catalogo" className="block relative rounded-2xl overflow-hidden h-48 sm:h-64 group">
+            {promo.image ? (
+              <>
+                <img src={promo.image} alt={promo.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
+                <div className="absolute inset-0 flex items-end p-5">
+                  <div className="text-white">
+                    <h3 className="text-lg font-bold">{promo.name}</h3>
+                    {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="w-full h-full flex items-end p-5 rounded-2xl" style={{ backgroundColor: primaryColor }}>
+                <div className="text-white">
+                  <h3 className="text-lg font-bold">{promo.name}</h3>
+                  {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
+                </div>
+              </div>
+            )}
+          </Link>
+        ))}
+      </div>
+    </section>
+  ) : null
+
+  const renderBanner = (cfg) => {
+    const bTitle = cfg?.title || bannerTitle
+    const bSub = cfg?.subtitle || bannerSubtitle
+    const bImg = cfg?.image || bannerImage
+    if (!bTitle && !hasBanner) return null
+    return (
+      <section key="banner" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+        <div className="relative rounded-2xl overflow-hidden h-64 sm:h-80">
+          {bImg && <img src={bImg} alt="Promo" className="absolute inset-0 w-full h-full object-cover" />}
+          <div className="absolute inset-0 bg-black/50" />
+          <div className="relative h-full flex items-center justify-center text-center px-4">
+            <div className="text-white">
+              <h2 className="text-3xl sm:text-4xl font-bold mb-2">{bTitle}</h2>
+              {bSub && <p className="text-white/70 mb-5">{bSub}</p>}
+              <Link to="/tienda/catalogo" className={`inline-flex items-center gap-2 font-semibold px-6 py-3 ${btnRadius} text-sm transition-colors`} style={{ backgroundColor: primaryColor, color: 'white' }}>
+                Comprar ahora <ArrowRight size={14} />
+              </Link>
             </div>
           </div>
         </div>
       </section>
+    )
+  }
 
+  const renderText = (cfg) => (
+    <section key={`text-${Math.random()}`} className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
+      <p className="text-gray-700 text-lg leading-relaxed whitespace-pre-wrap">{cfg?.content || ''}</p>
+    </section>
+  )
+
+  const renderImage = (cfg) => cfg?.url ? (
+    <section key={`img-${Math.random()}`} className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+      {cfg.link ? (
+        <Link to={cfg.link}><img src={cfg.url} alt="" className="w-full object-cover rounded-2xl" style={{ height: cfg.height || 200 }} /></Link>
+      ) : (
+        <img src={cfg.url} alt="" className="w-full object-cover rounded-2xl" style={{ height: cfg.height || 200 }} />
+      )}
+    </section>
+  ) : null
+
+  const renderSeparator = () => (
+    <div key={`sep-${Math.random()}`} className="max-w-7xl mx-auto px-4 sm:px-6 py-4"><hr className="border-gray-200" /></div>
+  )
+
+  const renderNewsletter = (cfg) => (
+    <section key="newsletter" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+      <div className="rounded-2xl p-10 text-center" style={{ backgroundColor: primaryColor + '10' }}>
+        <h3 className="text-xl font-bold text-gray-900 mb-2">✉️ Suscríbete a nuestro newsletter</h3>
+        <p className="text-gray-500 text-sm mb-4">Recibe ofertas exclusivas y novedades.</p>
+        <div className="flex gap-2 max-w-md mx-auto">
+          <input type="email" placeholder="tu@email.com" className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none" />
+          <button className={`px-5 py-2.5 ${btnRadius} text-white text-sm font-medium`} style={{ backgroundColor: primaryColor }}>
+            {cfg?.buttonText || 'Suscribirme'}
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+
+  const renderTestimonials = (cfg) => {
+    const items = (cfg?.items || 'María|Excelente calidad|5\nCarlos|Me encantó|5').split('\n').map(line => {
+      const [name, text, stars] = line.split('|')
+      return { name, text, stars: Number(stars) || 5 }
+    })
+    return (
+      <section key="testimonials" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+        <h3 className="text-2xl font-bold text-gray-900 mb-8 text-center">Lo que dicen nuestros clientes</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {items.map((item, i) => (
+            <div key={i} className="bg-gray-50 rounded-xl p-6">
+              <div className="flex gap-0.5 mb-2">{Array.from({ length: item.stars }, (_, s) => <span key={s} className="text-yellow-400">★</span>)}</div>
+              <p className="text-gray-600 text-sm mb-3">"{item.text}"</p>
+              <p className="text-sm font-semibold text-gray-800">{item.name}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  const renderSection = (sec) => {
+    if (!sec.visible) return null
+    const cfg = sec.config || {}
+    switch (sec.type) {
+      case 'hero': return renderHero()
+      case 'categories': return renderCategories(cfg)
+      case 'products': return hasProducts ? renderProducts(cfg) : null
+      case 'promotions': return renderPromotions()
+      case 'banner': return renderBanner(cfg)
+      case 'text': return renderText(cfg)
+      case 'image': return renderImage(cfg)
+      case 'separator': return renderSeparator()
+      case 'newsletter': return renderNewsletter(cfg)
+      case 'testimonials': return renderTestimonials(cfg)
+      default: return null
+    }
+  }
+
+  // If builder sections exist, use them. Otherwise fall back to default layout.
+  if (sections && Array.isArray(sections) && sections.length > 0) {
+    return <div>{sections.map((sec, i) => <div key={sec.id || i}>{renderSection(sec)}</div>)}</div>
+  }
+
+  // Default layout (no builder configured)
+  return (
+    <div>
+      {renderHero()}
       {hasProducts ? (
         <>
-          {/* Collections */}
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
-            <div className="flex items-center justify-between mb-8">
-              <h2 className="text-2xl font-bold text-gray-900">Categorías</h2>
-              <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">
-                Ver todo <ArrowRight size={14} />
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {collections.map((col) => (
-                <Link key={col.id} to={`/tienda/catalogo?cat=${col.name}`} className="relative aspect-[4/3] rounded-xl overflow-hidden group">
-                  <img src={col.image} alt={col.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                  <div className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition-colors" />
-                  <div className="relative h-full flex items-end p-5">
-                    <h3 className="text-white text-lg font-semibold">{col.name}</h3>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          {/* Promotions */}
-          {promotions.length > 0 && (
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
-              {promotions.length === 1 ? (
-                <Link to="/tienda/catalogo" className="block relative rounded-2xl overflow-hidden h-48 sm:h-64 group">
-                  {promotions[0].image ? (
-                    <>
-                      <img src={promotions[0].image} alt={promotions[0].name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                      <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
-                      <div className="absolute inset-0 flex items-center justify-center text-center px-4">
-                        <div className="text-white">
-                          <h2 className="text-2xl sm:text-3xl font-bold">{promotions[0].name}</h2>
-                          {promotions[0].description && <p className="text-white/80 mt-2 text-sm max-w-md">{promotions[0].description}</p>}
-                          <span className={`inline-flex items-center gap-2 font-semibold px-5 py-2.5 ${btnRadius} text-sm mt-4 transition-colors`} style={{ backgroundColor: primaryColor, color: 'white' }}>
-                            Ver más <ArrowRight size={14} />
-                          </span>
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center rounded-2xl" style={{ backgroundColor: primaryColor }}>
-                      <div className="text-white text-center px-4">
-                        <h2 className="text-2xl sm:text-3xl font-bold">{promotions[0].name}</h2>
-                        {promotions[0].description && <p className="text-white/80 mt-2 text-sm">{promotions[0].description}</p>}
-                      </div>
-                    </div>
-                  )}
-                </Link>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {promotions.map(promo => (
-                    <Link key={promo.id} to="/tienda/catalogo" className="block relative rounded-2xl overflow-hidden h-44 group">
-                      {promo.image ? (
-                        <>
-                          <img src={promo.image} alt={promo.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                          <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
-                          <div className="absolute inset-0 flex items-end p-5">
-                            <div className="text-white">
-                              <h3 className="text-lg font-bold">{promo.name}</h3>
-                              {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="w-full h-full flex items-end p-5 rounded-2xl" style={{ backgroundColor: primaryColor }}>
-                          <div className="text-white">
-                            <h3 className="text-lg font-bold">{promo.name}</h3>
-                            {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
-                          </div>
-                        </div>
-                      )}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Products */}
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
-            <div className="flex items-center justify-between mb-8">
-              <h2 className="text-2xl font-bold text-gray-900">Productos</h2>
-              <Link to="/tienda/catalogo" className="text-sm text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors">
-                Ver todo <ArrowRight size={14} />
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-              {products.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </section>
-
-          {/* Banner — only if admin configured it */}
-          {hasBanner && (
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
-              <div className="relative rounded-2xl overflow-hidden h-64 sm:h-80">
-                <img
-                  src={bannerImage}
-                  alt="Promo"
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-black/50" />
-                <div className="relative h-full flex items-center justify-center text-center px-4">
-                  <div className="text-white">
-                    <h2 className="text-3xl sm:text-4xl font-bold mb-2">{bannerTitle}</h2>
-                    {bannerSubtitle && <p className="text-white/70 mb-5">{bannerSubtitle}</p>}
-                    <Link
-                      to="/tienda/catalogo"
-                      className={`inline-flex items-center gap-2 font-semibold px-6 py-3 ${btnRadius} text-sm transition-colors`}
-                      style={{ backgroundColor: primaryColor, color: 'white' }}
-                    >
-                      Comprar ahora <ArrowRight size={14} />
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+          {renderCategories()}
+          {renderPromotions()}
+          {renderProducts()}
+          {hasBanner && renderBanner()}
         </>
       ) : (
         <section className="max-w-2xl mx-auto px-4 py-20 text-center">
