@@ -1,10 +1,12 @@
 import { supabase, isSupabaseReady } from './supabase'
+import { getBranches, BRANCH_KEYS, SHARED_KEYS } from './branches'
 
 const STORE_KEYS = [
   'shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products',
   'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery',
   'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns',
   'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_sections',
+  'shopyfi_branches', 'shopyfi_active_branch',
 ]
 
 function getStoreId() {
@@ -20,6 +22,16 @@ export async function syncToCloud() {
   STORE_KEYS.forEach(k => {
     const v = localStorage.getItem(k)
     if (v) payload[k] = v
+  })
+
+  // Also sync all branch-specific data
+  const branches = getBranches()
+  branches.forEach(b => {
+    BRANCH_KEYS.forEach(baseName => {
+      const key = `shopyfi_b_${b.id}_${baseName}`
+      const v = localStorage.getItem(key)
+      if (v) payload[key] = v
+    })
   })
 
   const { error } = await supabase
@@ -74,6 +86,7 @@ export async function loadStoreByPin(pin) {
 const PUBLIC_KEYS = [
   'shopyfi_store_name', 'shopyfi_admin_products', 'shopyfi_theme',
   'shopyfi_campaigns', 'shopyfi_discounts', 'shopyfi_sections',
+  'shopyfi_branches', 'shopyfi_active_branch',
 ]
 
 let publicLoaded = false
@@ -95,6 +108,10 @@ export async function loadPublicStore() {
     const parsed = JSON.parse(rows[0].data)
     PUBLIC_KEYS.forEach(k => {
       if (parsed[k]) localStorage.setItem(k, parsed[k])
+    })
+    // Also restore branch-specific data
+    Object.keys(parsed).forEach(k => {
+      if (k.startsWith('shopyfi_b_')) localStorage.setItem(k, parsed[k])
     })
     publicLoaded = true
     return true

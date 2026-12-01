@@ -6,10 +6,16 @@ import {
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
   Eye, DollarSign, Store, Search, Bell, Menu, X, Tag, FileText,
   CreditCard, Globe, Paintbrush, CircleDot, ChevronUp, ExternalLink, LogOut,
-  Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download, MousePointer2
+  Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download, MousePointer2,
+  MapPin, Building2
 } from 'lucide-react'
 import StoreBuilder from '../components/StoreBuilder'
 import ImageUploader from '../components/ImageUploader'
+import {
+  getBranches, saveBranches, getActiveBranchId, setActiveBranchId,
+  getActiveBranch, createBranch, updateBranch, deleteBranch,
+  migrateToFirstBranch, branchKey, branchGet, branchSet,
+} from '../lib/branches'
 
 const NAV_ITEMS = [
   { icon: Home, label: 'Inicio', id: 'home' },
@@ -38,14 +44,73 @@ export default function Admin() {
   const [activeNav, setActiveNav] = useState('home')
   const [channelsOpen, setChannelsOpen] = useState(true)
   const [setupOpen, setSetupOpen] = useState(true)
-  const [setupDone, setSetupDone] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_setup_done') || '[]') } catch { return [] }
+
+  // ── Branches (Sucursales) ──
+  const [branches, setBranches] = useState(() => {
+    const existing = getBranches()
+    if (existing.length > 0) return existing
+    return migrateToFirstBranch(storeName || 'Principal')
   })
+  const [activeBranchId, _setActiveBranchId] = useState(() => getActiveBranchId())
+  const [showBranchMenu, setShowBranchMenu] = useState(false)
+  const [showNewBranch, setShowNewBranch] = useState(false)
+  const [newBranchForm, setNewBranchForm] = useState({ name: '', location: '' })
+  const [editingBranch, setEditingBranch] = useState(null)
+
+  const switchBranch = (id) => {
+    setActiveBranchId(id)
+    _setActiveBranchId(id)
+    setShowBranchMenu(false)
+    // Reload branch-specific state
+    setAdminProducts(branchGetFor(id, 'admin_products', []))
+    setSetupDone(branchGetFor(id, 'setup_done', []))
+    setTheme(branchGetFor(id, 'theme', null) || defaultTheme)
+    setShippingRates(branchGetFor(id, 'shipping', null) || defaultShipping)
+    setDeliveryOptions(branchGetFor(id, 'delivery', null) || { pickup: false, local: false })
+    setDiscounts(branchGetFor(id, 'discounts', []))
+    setCampaigns(branchGetFor(id, 'campaigns', []))
+    setSubscribers(branchGetFor(id, 'subscribers', []))
+  }
+
+  function branchGetFor(bId, baseName, fallback) {
+    try {
+      const raw = localStorage.getItem(`shopyfi_b_${bId}_${baseName}`)
+      return raw ? JSON.parse(raw) : fallback
+    } catch { return fallback }
+  }
+
+  const handleCreateBranch = () => {
+    if (!newBranchForm.name.trim()) return
+    const b = createBranch(newBranchForm.name.trim(), newBranchForm.location.trim())
+    setBranches(getBranches())
+    setNewBranchForm({ name: '', location: '' })
+    setShowNewBranch(false)
+    switchBranch(b.id)
+  }
+
+  const handleUpdateBranch = () => {
+    if (!editingBranch) return
+    updateBranch(editingBranch.id, { name: editingBranch.name, location: editingBranch.location })
+    setBranches(getBranches())
+    setEditingBranch(null)
+  }
+
+  const handleDeleteBranch = (id) => {
+    if (branches.length <= 1) return
+    if (!confirm('¿Eliminar esta sucursal y todos sus datos?')) return
+    deleteBranch(id)
+    setBranches(getBranches())
+    const newActive = getActiveBranchId()
+    _setActiveBranchId(newActive)
+    switchBranch(newActive)
+  }
+
+  const activeBranch = branches.find(b => b.id === activeBranchId) || branches[0]
+
+  const [setupDone, setSetupDone] = useState(() => branchGet('setup_done', []))
 
   // Products state
-  const [adminProducts, setAdminProducts] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_admin_products') || '[]') } catch { return [] }
-  })
+  const [adminProducts, setAdminProducts] = useState(() => branchGet('admin_products', []))
   const [showProductForm, setShowProductForm] = useState(false)
   const [productForm, setProductForm] = useState({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
   const [productSaved, setProductSaved] = useState(false)
@@ -57,21 +122,18 @@ export default function Admin() {
 
   // Theme state
   const [themeCustomizing, setThemeCustomizing] = useState(false)
-  const [theme, setTheme] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('shopyfi_theme') || 'null') || {
-        primaryColor: '#008060',
-        heroTitle: 'Estilo que habla por ti',
-        heroSubtitle: 'Descubre las últimas tendencias en ropa y accesorios.',
-        heroLabel: 'Nueva colección',
-        heroImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&h=900&fit=crop',
-        buttonStyle: 'rounded',
-        bannerTitle: 'Hasta 30% de descuento',
-        bannerSubtitle: 'En productos seleccionados. Por tiempo limitado.',
-        bannerImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop',
-      }
-    } catch { return { primaryColor: '#008060', heroTitle: 'Estilo que habla por ti', heroSubtitle: 'Descubre las últimas tendencias.', heroLabel: 'Nueva colección', heroImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&h=900&fit=crop', buttonStyle: 'rounded', bannerTitle: 'Hasta 30% de descuento', bannerSubtitle: 'En productos seleccionados.', bannerImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop' } }
-  })
+  const defaultTheme = {
+    primaryColor: '#008060',
+    heroTitle: 'Estilo que habla por ti',
+    heroSubtitle: 'Descubre las últimas tendencias en ropa y accesorios.',
+    heroLabel: 'Nueva colección',
+    heroImage: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&h=900&fit=crop',
+    buttonStyle: 'rounded',
+    bannerTitle: 'Hasta 30% de descuento',
+    bannerSubtitle: 'En productos seleccionados. Por tiempo limitado.',
+    bannerImage: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&h=500&fit=crop',
+  }
+  const [theme, setTheme] = useState(() => branchGet('theme', null) || defaultTheme)
   const [themeSaved, setThemeSaved] = useState(false)
 
   // Shipping state
@@ -80,15 +142,11 @@ export default function Admin() {
     { id: 2, name: 'Envío express', time: '1-2 días hábiles', price: 199 },
     { id: 3, name: 'Envío gratis (+$499)', time: '3-5 días hábiles', price: 0 },
   ]
-  const [shippingRates, setShippingRates] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_shipping') || 'null') || defaultShipping } catch { return defaultShipping }
-  })
+  const [shippingRates, setShippingRates] = useState(() => branchGet('shipping', null) || defaultShipping)
   const [showShippingForm, setShowShippingForm] = useState(false)
   const [shippingForm, setShippingForm] = useState({ name: '', time: '', price: '' })
   const [shippingSaved, setShippingSaved] = useState(false)
-  const [deliveryOptions, setDeliveryOptions] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_delivery') || 'null') || { pickup: false, local: false } } catch { return { pickup: false, local: false } }
-  })
+  const [deliveryOptions, setDeliveryOptions] = useState(() => branchGet('delivery', null) || { pickup: false, local: false })
 
   // Notifications state
   const [notifications, setNotifications] = useState(() => {
@@ -103,22 +161,16 @@ export default function Admin() {
   })
 
   // Discounts state
-  const [discounts, setDiscounts] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_discounts') || '[]') } catch { return [] }
-  })
+  const [discounts, setDiscounts] = useState(() => branchGet('discounts', []))
   const [showDiscountForm, setShowDiscountForm] = useState(false)
   const [discountForm, setDiscountForm] = useState({ code: '', type: 'percent', value: '', minPurchase: '' })
 
   // Marketing campaigns
-  const [campaigns, setCampaigns] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]') } catch { return [] }
-  })
+  const [campaigns, setCampaigns] = useState(() => branchGet('campaigns', []))
   const [showCampaignForm, setShowCampaignForm] = useState(false)
   const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '' })
   const [marketingTab, setMarketingTab] = useState('promos')
-  const [subscribers, setSubscribers] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_subscribers') || '[]') } catch { return [] }
-  })
+  const [subscribers, setSubscribers] = useState(() => branchGet('subscribers', []))
   const [emailjsKeys, setEmailjsKeys] = useState(() => {
     try { return JSON.parse(localStorage.getItem('shopyfi_emailjs') || '{}') } catch { return {} }
   })
@@ -133,11 +185,13 @@ export default function Admin() {
   const cloudSync = useCallback(() => { syncToCloud().catch(() => {}) }, [])
 
   useEffect(() => {
-    localStorage.setItem('shopyfi_setup_done', JSON.stringify(setupDone))
+    branchSet('setup_done', setupDone)
     cloudSync()
   }, [setupDone, cloudSync])
 
   useEffect(() => {
+    branchSet('admin_products', adminProducts)
+    // Also keep the legacy key for backward compat with StoreFront
     localStorage.setItem('shopyfi_admin_products', JSON.stringify(adminProducts))
     cloudSync()
   }, [adminProducts])
@@ -149,8 +203,16 @@ export default function Admin() {
 
   const handleExportData = () => {
     const data = {}
-    const keys = ['shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products', 'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery', 'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns', 'shopyfi_security_q', 'shopyfi_security_a']
+    const keys = ['shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products', 'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery', 'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns', 'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_branches', 'shopyfi_active_branch']
     keys.forEach(k => { const v = localStorage.getItem(k); if (v) data[k] = v })
+    // Include branch-specific data
+    branches.forEach(b => {
+      ['admin_products', 'theme', 'sections', 'campaigns', 'discounts', 'shipping', 'delivery', 'subscribers', 'setup_done'].forEach(baseName => {
+        const key = `shopyfi_b_${b.id}_${baseName}`
+        const v = localStorage.getItem(key)
+        if (v) data[key] = v
+      })
+    })
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -232,6 +294,7 @@ export default function Admin() {
   }
 
   const handleSaveTheme = () => {
+    branchSet('theme', theme)
     localStorage.setItem('shopyfi_theme', JSON.stringify(theme))
     setThemeSaved(true)
     markDone('theme')
@@ -244,7 +307,7 @@ export default function Admin() {
     const newRate = { id: Date.now(), name: shippingForm.name, time: shippingForm.time || 'Sin especificar', price: Number(shippingForm.price) || 0 }
     const updated = [...shippingRates, newRate]
     setShippingRates(updated)
-    localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+    branchSet('shipping', updated)
     setShippingForm({ name: '', time: '', price: '' })
     setShowShippingForm(false)
     setShippingSaved(true)
@@ -254,13 +317,13 @@ export default function Admin() {
   const handleDeleteShippingRate = (id) => {
     const updated = shippingRates.filter(r => r.id !== id)
     setShippingRates(updated)
-    localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+    branchSet('shipping', updated)
   }
 
   const handleToggleDelivery = (key) => {
     const updated = { ...deliveryOptions, [key]: !deliveryOptions[key] }
     setDeliveryOptions(updated)
-    localStorage.setItem('shopyfi_delivery', JSON.stringify(updated))
+    branchSet('delivery', updated)
   }
 
   const handleToggleNotification = (key) => {
@@ -274,7 +337,7 @@ export default function Admin() {
     const newDiscount = { id: Date.now(), code: discountForm.code.toUpperCase(), type: discountForm.type, value: Number(discountForm.value), minPurchase: Number(discountForm.minPurchase) || 0, active: true, createdAt: new Date().toISOString() }
     const updated = [...discounts, newDiscount]
     setDiscounts(updated)
-    localStorage.setItem('shopyfi_discounts', JSON.stringify(updated))
+    branchSet('discounts', updated)
     setDiscountForm({ code: '', type: 'percent', value: '', minPurchase: '' })
     setShowDiscountForm(false)
   }
@@ -282,13 +345,13 @@ export default function Admin() {
   const handleDeleteDiscount = (id) => {
     const updated = discounts.filter(d => d.id !== id)
     setDiscounts(updated)
-    localStorage.setItem('shopyfi_discounts', JSON.stringify(updated))
+    branchSet('discounts', updated)
   }
 
   const handleToggleDiscount = (id) => {
     const updated = discounts.map(d => d.id === id ? { ...d, active: !d.active } : d)
     setDiscounts(updated)
-    localStorage.setItem('shopyfi_discounts', JSON.stringify(updated))
+    branchSet('discounts', updated)
   }
 
   const handleSaveCampaign = () => {
@@ -296,6 +359,7 @@ export default function Admin() {
     const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, status: campaignForm.status, createdAt: new Date().toISOString() }
     const updated = [...campaigns, newCampaign]
     setCampaigns(updated)
+    branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
     setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '' })
     setShowCampaignForm(false)
@@ -304,6 +368,7 @@ export default function Admin() {
   const handleDeleteCampaign = (id) => {
     const updated = campaigns.filter(c => c.id !== id)
     setCampaigns(updated)
+    branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
   }
 
@@ -357,7 +422,7 @@ export default function Admin() {
 
       {/* Sidebar */}
       <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-[240px] bg-[#1a1a2e] text-[#b5b5c0] flex flex-col text-[13px] transform transition-transform lg:transform-none ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <div className="flex items-center gap-2.5 px-3 pt-3.5 pb-2">
+        <div className="flex items-center gap-2.5 px-3 pt-3.5 pb-1">
           <div className="w-7 h-7 rounded-lg bg-[#2a2a3e] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
             {storeName.charAt(0).toUpperCase()}
           </div>
@@ -365,6 +430,120 @@ export default function Admin() {
           <button onClick={() => setSidebarOpen(false)} className="lg:hidden ml-auto text-[#b5b5c0] hover:text-white">
             <X size={16} />
           </button>
+        </div>
+
+        {/* Branch (Sucursal) selector */}
+        <div className="px-2.5 pb-1.5 relative">
+          <button
+            onClick={() => setShowBranchMenu(!showBranchMenu)}
+            className="w-full flex items-center gap-2 bg-[#2a2a3e] hover:bg-[#3a3a4e] rounded-lg px-2.5 py-[6px] text-[12px] transition-colors"
+          >
+            <MapPin size={13} className="text-shopify-green flex-shrink-0" />
+            <span className="truncate flex-1 text-left text-white">{activeBranch?.name || 'Sucursal'}</span>
+            {activeBranch?.location && <span className="text-[10px] text-[#8c8c9a] truncate max-w-[70px]">{activeBranch.location}</span>}
+            <ChevronDown size={12} className={`text-[#8c8c9a] flex-shrink-0 transition-transform ${showBranchMenu ? 'rotate-180' : ''}`} />
+          </button>
+
+          {showBranchMenu && (
+            <>
+              <div className="fixed inset-0 z-50" onClick={() => { setShowBranchMenu(false); setShowNewBranch(false); setEditingBranch(null) }} />
+              <div className="absolute left-2.5 right-2.5 top-full mt-1 bg-[#2a2a3e] rounded-xl shadow-xl border border-[#3a3a4e] z-50 overflow-hidden">
+                <div className="px-3 py-2 border-b border-[#3a3a4e]">
+                  <p className="text-[10px] text-[#8c8c9a] uppercase tracking-wider font-medium">Sucursales</p>
+                </div>
+
+                <div className="max-h-[200px] overflow-y-auto">
+                  {branches.map(b => (
+                    <div
+                      key={b.id}
+                      className={`flex items-center gap-2 px-3 py-2 cursor-pointer transition-colors ${
+                        b.id === activeBranchId ? 'bg-shopify-green/20' : 'hover:bg-[#3a3a4e]'
+                      }`}
+                    >
+                      <button onClick={() => switchBranch(b.id)} className="flex items-center gap-2 flex-1 min-w-0">
+                        <div className={`w-2 h-2 rounded-full flex-shrink-0 ${b.id === activeBranchId ? 'bg-shopify-green' : 'bg-[#4a4a5e]'}`} />
+                        <div className="flex-1 min-w-0 text-left">
+                          <p className="text-xs text-white truncate">{b.name}</p>
+                          {b.location && <p className="text-[10px] text-[#8c8c9a] truncate">{b.location}</p>}
+                        </div>
+                      </button>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setEditingBranch({ ...b }) }}
+                          className="text-[#8c8c9a] hover:text-white p-0.5"
+                        >
+                          <Edit2 size={11} />
+                        </button>
+                        {branches.length > 1 && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteBranch(b.id) }}
+                            className="text-[#8c8c9a] hover:text-red-400 p-0.5"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Edit branch inline */}
+                {editingBranch && (
+                  <div className="px-3 py-2.5 border-t border-[#3a3a4e] space-y-2">
+                    <p className="text-[10px] text-[#8c8c9a] uppercase tracking-wider font-medium">Editar sucursal</p>
+                    <input
+                      value={editingBranch.name}
+                      onChange={e => setEditingBranch({ ...editingBranch, name: e.target.value })}
+                      placeholder="Nombre"
+                      className="w-full bg-[#1a1a2e] text-white text-xs px-2.5 py-1.5 rounded-lg border border-[#3a3a4e] focus:border-shopify-green focus:outline-none"
+                    />
+                    <input
+                      value={editingBranch.location}
+                      onChange={e => setEditingBranch({ ...editingBranch, location: e.target.value })}
+                      placeholder="Ubicación (ej: Centro, Mérida)"
+                      className="w-full bg-[#1a1a2e] text-white text-xs px-2.5 py-1.5 rounded-lg border border-[#3a3a4e] focus:border-shopify-green focus:outline-none"
+                    />
+                    <div className="flex gap-2">
+                      <button onClick={handleUpdateBranch} className="flex-1 text-xs bg-shopify-green text-white py-1.5 rounded-lg hover:bg-shopify-green-hover transition-colors">Guardar</button>
+                      <button onClick={() => setEditingBranch(null)} className="text-xs text-[#8c8c9a] hover:text-white px-3 py-1.5">Cancelar</button>
+                    </div>
+                  </div>
+                )}
+
+                {/* New branch form */}
+                {showNewBranch ? (
+                  <div className="px-3 py-2.5 border-t border-[#3a3a4e] space-y-2">
+                    <p className="text-[10px] text-[#8c8c9a] uppercase tracking-wider font-medium">Nueva sucursal</p>
+                    <input
+                      value={newBranchForm.name}
+                      onChange={e => setNewBranchForm({ ...newBranchForm, name: e.target.value })}
+                      placeholder="Nombre (ej: LANALÚ Plaza Norte)"
+                      className="w-full bg-[#1a1a2e] text-white text-xs px-2.5 py-1.5 rounded-lg border border-[#3a3a4e] focus:border-shopify-green focus:outline-none"
+                      autoFocus
+                    />
+                    <input
+                      value={newBranchForm.location}
+                      onChange={e => setNewBranchForm({ ...newBranchForm, location: e.target.value })}
+                      placeholder="Ubicación (ej: Av. Principal #123)"
+                      className="w-full bg-[#1a1a2e] text-white text-xs px-2.5 py-1.5 rounded-lg border border-[#3a3a4e] focus:border-shopify-green focus:outline-none"
+                    />
+                    <div className="flex gap-2">
+                      <button onClick={handleCreateBranch} className="flex-1 text-xs bg-shopify-green text-white py-1.5 rounded-lg hover:bg-shopify-green-hover transition-colors">Crear</button>
+                      <button onClick={() => { setShowNewBranch(false); setNewBranchForm({ name: '', location: '' }) }} className="text-xs text-[#8c8c9a] hover:text-white px-3 py-1.5">Cancelar</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setShowNewBranch(true)}
+                    className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-shopify-green hover:bg-[#3a3a4e] transition-colors border-t border-[#3a3a4e]"
+                  >
+                    <Plus size={13} />
+                    Agregar sucursal
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="px-2.5 py-1.5">
@@ -459,6 +638,12 @@ export default function Admin() {
           <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-gray-600">
             <Menu size={20} />
           </button>
+          {activeBranch && (
+            <button onClick={() => setShowBranchMenu(true)} className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-full px-3 py-1 hover:bg-gray-50 transition-colors">
+              <MapPin size={12} className="text-shopify-green" />
+              <span className="text-xs font-medium text-gray-700">{activeBranch.name}</span>
+            </button>
+          )}
           <div className="flex-1" />
           {productSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Producto guardado</span>}
           {nameSaved && <span className="text-xs text-shopify-green font-medium bg-green-50 px-3 py-1 rounded-full">✓ Guardado</span>}
@@ -602,6 +787,51 @@ export default function Admin() {
                         />
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Sucursales overview */}
+                <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                      <Building2 size={16} className="text-shopify-green" />
+                      Mis sucursales
+                    </h3>
+                    <button
+                      onClick={() => { setShowBranchMenu(true); setShowNewBranch(true) }}
+                      className="text-xs text-shopify-green hover:underline font-medium flex items-center gap-1"
+                    >
+                      <Plus size={12} /> Agregar
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {branches.map(b => {
+                      const bProducts = (() => { try { return JSON.parse(localStorage.getItem(`shopyfi_b_${b.id}_admin_products`) || '[]') } catch { return [] } })()
+                      const isActive = b.id === activeBranchId
+                      return (
+                        <div
+                          key={b.id}
+                          onClick={() => switchBranch(b.id)}
+                          className={`flex items-start gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                            isActive ? 'border-shopify-green bg-green-50/50' : 'border-gray-100 hover:border-gray-200 bg-white'
+                          }`}
+                        >
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                            isActive ? 'bg-shopify-green text-white' : 'bg-gray-100 text-gray-500'
+                          }`}>
+                            <MapPin size={18} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-gray-900 truncate">{b.name}</p>
+                              {isActive && <span className="text-[9px] bg-shopify-green text-white px-1.5 py-0.5 rounded-full font-bold">ACTIVA</span>}
+                            </div>
+                            {b.location && <p className="text-xs text-gray-500 mt-0.5 truncate">{b.location}</p>}
+                            <p className="text-xs text-gray-400 mt-1">{bProducts.length} producto{bProducts.length !== 1 ? 's' : ''}</p>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
 
@@ -1537,7 +1767,7 @@ export default function Admin() {
                                 onClick={() => {
                                   const updated = subscribers.filter((_, j) => j !== i)
                                   setSubscribers(updated)
-                                  localStorage.setItem('shopyfi_subscribers', JSON.stringify(updated))
+                                  branchSet('subscribers', updated)
                                 }}
                                 className="text-gray-300 hover:text-red-500 transition-colors"
                               >
