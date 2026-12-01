@@ -13,7 +13,8 @@ export function getProducts() {
       sizes: p.sizes || [],
       colors: p.colors || [],
       description: p.description || '',
-      inStock: p.inStock !== false,
+      stock: p.stock !== null && p.stock !== undefined ? Number(p.stock) : null,
+      inStock: p.stock === 0 ? false : p.inStock !== false,
       customizable: p.customizable || false,
       customLabel: p.customLabel || 'Escribe tu personalización',
     }))

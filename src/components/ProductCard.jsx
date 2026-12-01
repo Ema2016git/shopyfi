@@ -18,6 +18,16 @@ export default function ProductCard({ product }) {
             {product.badge}
           </span>
         )}
+        {product.stock === 0 && (
+          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+            <span className="bg-white text-gray-900 text-xs font-bold px-3 py-1 rounded-full">Agotado</span>
+          </div>
+        )}
+        {product.stock !== null && product.stock > 0 && product.stock <= 3 && (
+          <span className="absolute top-2 right-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500 text-white">
+            ¡Quedan {product.stock}!
+          </span>
+        )}
       </div>
       <h3 className="text-sm font-medium text-gray-900 group-hover:underline">{product.name}</h3>
       <div className="flex items-center gap-2 mt-1">

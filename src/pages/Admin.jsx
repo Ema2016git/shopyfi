@@ -47,7 +47,7 @@ export default function Admin() {
     try { return JSON.parse(localStorage.getItem('shopyfi_admin_products') || '[]') } catch { return [] }
   })
   const [showProductForm, setShowProductForm] = useState(false)
-  const [productForm, setProductForm] = useState({ name: '', price: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
+  const [productForm, setProductForm] = useState({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
   const [productSaved, setProductSaved] = useState(false)
 
   // Settings state
@@ -202,6 +202,7 @@ export default function Admin() {
       id: Date.now() + Math.random().toString(36).slice(2, 6),
       name: productForm.name,
       price: Number(productForm.price),
+      stock: productForm.stock ? Number(productForm.stock) : null,
       description: productForm.description,
       category: productForm.category,
       image: productForm.image || `https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&h=400&fit=crop`,
@@ -210,7 +211,7 @@ export default function Admin() {
       createdAt: new Date().toISOString(),
     }
     setAdminProducts(prev => [...prev, newProduct])
-    setProductForm({ name: '', price: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
+    setProductForm({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
     setShowProductForm(false)
     setProductSaved(true)
     markDone('product')
@@ -656,13 +657,18 @@ export default function Admin() {
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Nombre del producto *</label>
                       <input type="text" value={productForm.name} onChange={e => setProductForm({...productForm, name: e.target.value})} placeholder="Ej. Camiseta Premium" className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent" />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-3 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1.5">Precio *</label>
                         <div className="relative">
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
                           <input type="number" value={productForm.price} onChange={e => setProductForm({...productForm, price: e.target.value})} placeholder="0.00" className="w-full pl-7 pr-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent" />
                         </div>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">Stock</label>
+                        <input type="number" min="0" value={productForm.stock} onChange={e => setProductForm({...productForm, stock: e.target.value})} placeholder="∞" className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent" />
+                        <p className="text-[10px] text-gray-400 mt-0.5">Vacío = ilimitado</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1.5">Categoría</label>
@@ -723,6 +729,7 @@ export default function Admin() {
                           <tr className="border-b border-gray-100 text-xs text-gray-500">
                             <th className="text-left px-5 py-3 font-medium">Producto</th>
                             <th className="text-left px-5 py-3 font-medium">Categoría</th>
+                            <th className="text-center px-5 py-3 font-medium">Stock</th>
                             <th className="text-right px-5 py-3 font-medium">Precio</th>
                             <th className="px-5 py-3 w-10"></th>
                           </tr>
@@ -741,6 +748,17 @@ export default function Admin() {
                                 </div>
                               </td>
                               <td className="px-5 py-3 text-sm text-gray-500">{p.category}</td>
+                              <td className="px-5 py-3 text-sm text-center">
+                                {p.stock === null || p.stock === undefined ? (
+                                  <span className="text-gray-400">∞</span>
+                                ) : p.stock === 0 ? (
+                                  <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-medium">Agotado</span>
+                                ) : p.stock <= 3 ? (
+                                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">¡{p.stock}!</span>
+                                ) : (
+                                  <span className="text-gray-700">{p.stock}</span>
+                                )}
+                              </td>
                               <td className="px-5 py-3 text-sm text-gray-900 text-right font-medium">${p.price}</td>
                               <td className="px-5 py-3">
                                 <button onClick={() => handleDeleteProduct(p.id)} className="text-gray-400 hover:text-red-500 transition-colors">

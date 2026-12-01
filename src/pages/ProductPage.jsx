@@ -120,6 +120,19 @@ export default function ProductPage() {
             )}
           </div>
 
+          {/* Stock indicator */}
+          {product.stock !== null && product.stock !== undefined && (
+            <div className="mt-3">
+              {product.stock === 0 ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 bg-red-50 px-2.5 py-1 rounded-full">🔴 Agotado</span>
+              ) : product.stock <= 3 ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">🟡 ¡Solo quedan {product.stock}!</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 px-2.5 py-1 rounded-full">🟢 {product.stock} disponibles</span>
+              )}
+            </div>
+          )}
+
           <p className="text-sm text-gray-600 mt-4 leading-relaxed">{product.description}</p>
 
           {/* Color */}
@@ -194,10 +207,15 @@ export default function ProductPage() {
             </div>
             <button
               onClick={handleAdd}
-              className="flex-1 bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
+              disabled={product.stock === 0}
+              className={`flex-1 font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2 ${
+                product.stock === 0
+                  ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  : 'bg-shopify-green hover:bg-shopify-green-hover text-white'
+              }`}
             >
               <ShoppingBag size={16} />
-              {added ? '¡Agregado!' : 'Agregar al carrito'}
+              {product.stock === 0 ? 'Agotado' : added ? '¡Agregado!' : 'Agregar al carrito'}
             </button>
           </div>
 
