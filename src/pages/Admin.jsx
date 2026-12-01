@@ -8,7 +8,6 @@ import {
   CreditCard, Globe, Paintbrush, CircleDot, ChevronUp, ExternalLink, LogOut,
   Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download, MousePointer2
 } from 'lucide-react'
-import emailjs from '@emailjs/browser'
 import StoreBuilder from '../components/StoreBuilder'
 
 const NAV_ITEMS = [
@@ -310,38 +309,39 @@ export default function Admin() {
     setSendingEmails(true)
     let sent = 0
     let errors = []
-    try {
-      for (const sub of subscribers) {
-        try {
-          await emailjs.send(
-            emailjsKeys.serviceId,
-            emailjsKeys.templateId,
-            {
+    for (const sub of subscribers) {
+      try {
+        const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            service_id: emailjsKeys.serviceId,
+            template_id: emailjsKeys.templateId,
+            user_id: emailjsKeys.publicKey,
+            template_params: {
               to_email: sub,
-              email: sub,
-              to_name: sub.split('@')[0],
               subject: emailDraft.subject,
               message: emailDraft.message,
               store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
             },
-            { publicKey: emailjsKeys.publicKey }
-          )
+          }),
+        })
+        if (res.ok) {
           sent++
-        } catch (e) {
-          console.warn('Error enviando a', sub, e?.text || e)
-          errors.push(sub + ': ' + (e?.text || e?.message || 'Error desconocido'))
+        } else {
+          const txt = await res.text()
+          errors.push(sub + ': ' + txt)
         }
+      } catch (e) {
+        errors.push(sub + ': ' + (e?.message || 'Error de red'))
       }
-      if (sent > 0) {
-        setEmailsSent(true)
-        setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '' }) }, 3000)
-        if (errors.length > 0) alert(`✅ ${sent} enviados, ❌ ${errors.length} fallaron.`)
-      } else {
-        alert('❌ No se enviaron emails.\n\n' + errors.join('\n'))
-      }
-    } catch (err) {
-      console.error('EmailJS error:', err)
-      alert('Error: ' + (err?.message || err))
+    }
+    if (sent > 0) {
+      setEmailsSent(true)
+      setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '' }) }, 3000)
+      if (errors.length > 0) alert(`✅ ${sent} enviados, ❌ ${errors.length} fallaron.`)
+    } else {
+      alert('❌ No se enviaron emails.\n\n' + errors.join('\n'))
     }
     setSendingEmails(false)
   }
