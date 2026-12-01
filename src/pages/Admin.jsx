@@ -308,37 +308,40 @@ export default function Admin() {
     if (!emailjsKeys.publicKey || subscribers.length === 0) return
     setSendingEmails(true)
     let sent = 0
-    let errors = 0
+    let errors = []
     try {
-      const emailjsModule = await import('@emailjs/browser')
-      const emailjs = emailjsModule.default || emailjsModule
-      emailjs.init({ publicKey: emailjsKeys.publicKey })
+      const { default: emailjs } = await import('@emailjs/browser')
       for (const email of subscribers) {
         try {
-          await emailjs.send(emailjsKeys.serviceId, emailjsKeys.templateId, {
-            to_email: email,
-            subject: emailDraft.subject,
-            message: emailDraft.message,
-            store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
-          })
+          await emailjs.send(
+            emailjsKeys.serviceId,
+            emailjsKeys.templateId,
+            {
+              to_email: email,
+              email: email,
+              to_name: email.split('@')[0],
+              subject: emailDraft.subject,
+              message: emailDraft.message,
+              store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
+            },
+            emailjsKeys.publicKey
+          )
           sent++
         } catch (e) {
-          console.warn('Error enviando a', email, e)
-          errors++
+          console.warn('Error enviando a', email, e?.text || e)
+          errors.push(email + ': ' + (e?.text || e?.message || 'Error desconocido'))
         }
       }
       if (sent > 0) {
         setEmailsSent(true)
         setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '' }) }, 3000)
-      }
-      if (errors > 0 && sent === 0) {
-        alert('No se pudieron enviar los emails. Verifica que tu template tenga {{to_email}} en "To Email".')
-      } else if (errors > 0) {
-        alert(`Se enviaron ${sent} emails, pero ${errors} fallaron.`)
+        if (errors.length > 0) alert(`✅ ${sent} enviados, ❌ ${errors.length} fallaron.`)
+      } else {
+        alert('❌ No se enviaron emails.\n\n' + errors.join('\n'))
       }
     } catch (err) {
-      console.error('Error inicializando EmailJS:', err)
-      alert('Error al conectar con EmailJS. Revisa tu Public Key: ' + emailjsKeys.publicKey)
+      console.error('EmailJS error:', err)
+      alert('Error al cargar EmailJS: ' + (err?.message || err))
     }
     setSendingEmails(false)
   }
