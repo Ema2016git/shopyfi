@@ -70,3 +70,35 @@ export async function loadStoreByPin(pin) {
     return false
   }
 }
+
+const PUBLIC_KEYS = [
+  'shopyfi_store_name', 'shopyfi_admin_products', 'shopyfi_theme',
+  'shopyfi_campaigns', 'shopyfi_discounts',
+]
+
+let publicLoaded = false
+
+export async function loadPublicStore() {
+  if (publicLoaded) return true
+  if (localStorage.getItem('shopyfi_admin_products')) { publicLoaded = true; return true }
+  if (!isSupabaseReady()) return false
+
+  const { data: rows, error } = await supabase
+    .from('stores')
+    .select('data')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+
+  if (error || !rows || rows.length === 0) return false
+
+  try {
+    const parsed = JSON.parse(rows[0].data)
+    PUBLIC_KEYS.forEach(k => {
+      if (parsed[k]) localStorage.setItem(k, parsed[k])
+    })
+    publicLoaded = true
+    return true
+  } catch {
+    return false
+  }
+}

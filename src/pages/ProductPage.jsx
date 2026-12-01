@@ -1,13 +1,25 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Minus, Plus, ShoppingBag, Truck, RotateCcw, Shield, ChevronRight, Star } from 'lucide-react'
+import { Minus, Plus, ShoppingBag, Truck, RotateCcw, Shield, ChevronRight, Star, Loader2 } from 'lucide-react'
 import { getProducts } from '../data/products'
 import { useCart } from '../context/CartContext'
 import ProductCard from '../components/ProductCard'
+import { loadPublicStore } from '../lib/sync'
 
 export default function ProductPage() {
   const { id } = useParams()
-  const products = getProducts()
+  const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
+  const [products, setProducts] = useState(() => getProducts())
+
+  useEffect(() => {
+    if (!ready) {
+      loadPublicStore().then(ok => {
+        if (ok) setProducts(getProducts())
+        setReady(true)
+      })
+    }
+  }, [ready])
+
   const product = products.find(p => String(p.id) === id)
   const { addItem } = useCart()
 

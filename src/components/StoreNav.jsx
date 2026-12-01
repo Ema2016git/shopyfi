@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Search, ShoppingBag, Menu, X, User } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { getProducts } from '../data/products'
+import { loadPublicStore } from '../lib/sync'
 
 export default function StoreNav() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -12,8 +13,20 @@ export default function StoreNav() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
 
-  const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
-  const themeData = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}') } catch { return {} } })()
+  const [storeName, setStoreName] = useState(() => localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
+  const [themeData, setThemeData] = useState(() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}') } catch { return {} } })
+
+  useEffect(() => {
+    if (!localStorage.getItem('shopyfi_admin_products')) {
+      loadPublicStore().then(ok => {
+        if (ok) {
+          setStoreName(localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
+          try { setThemeData(JSON.parse(localStorage.getItem('shopyfi_theme') || '{}')) } catch {}
+        }
+      })
+    }
+  }, [])
+
   const themeColor = themeData.primaryColor || '#008060'
   const announcementBar = themeData.announcementBar || ''
 

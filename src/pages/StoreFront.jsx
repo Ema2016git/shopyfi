@@ -1,7 +1,9 @@
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Package } from 'lucide-react'
+import { ArrowRight, Package, Loader2 } from 'lucide-react'
 import { getProducts, collections } from '../data/products'
 import ProductCard from '../components/ProductCard'
+import { loadPublicStore } from '../lib/sync'
 
 function getTheme() {
   try {
@@ -16,9 +18,31 @@ function getPromotions() {
 }
 
 export default function StoreFront() {
-  const products = getProducts()
+  const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
+  const [products, setProducts] = useState(() => getProducts())
+  const [t, setT] = useState(() => getTheme())
+
+  useEffect(() => {
+    if (!ready) {
+      loadPublicStore().then(ok => {
+        if (ok) {
+          setProducts(getProducts())
+          setT(getTheme())
+        }
+        setReady(true)
+      })
+    }
+  }, [ready])
+
+  if (!ready) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="animate-spin text-gray-400" size={32} />
+      </div>
+    )
+  }
+
   const hasProducts = products.length > 0
-  const t = getTheme()
   const promotions = getPromotions()
 
   const heroTitle = t.heroTitle || ''

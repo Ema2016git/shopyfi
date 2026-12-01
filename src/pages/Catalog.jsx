@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { SlidersHorizontal, ChevronDown, X } from 'lucide-react'
+import { SlidersHorizontal, ChevronDown, X, Loader2 } from 'lucide-react'
 import { getProducts } from '../data/products'
 import ProductCard from '../components/ProductCard'
+import { loadPublicStore } from '../lib/sync'
 
 const CATEGORIES = ['Todo', 'Ropa', 'Accesorios', 'Hogar']
 const SORT_OPTIONS = [
@@ -17,7 +18,17 @@ export default function Catalog() {
   const catParam = searchParams.get('cat') || 'Todo'
   const [category, setCategory] = useState(catParam)
   const [sort, setSort] = useState('featured')
-  const products = getProducts()
+  const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
+  const [products, setProducts] = useState(() => getProducts())
+
+  useEffect(() => {
+    if (!ready) {
+      loadPublicStore().then(ok => {
+        if (ok) setProducts(getProducts())
+        setReady(true)
+      })
+    }
+  }, [ready])
 
   useEffect(() => {
     setCategory(catParam)
