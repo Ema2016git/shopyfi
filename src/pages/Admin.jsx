@@ -8,6 +8,7 @@ import {
   CreditCard, Globe, Paintbrush, CircleDot, ChevronUp, ExternalLink, LogOut,
   Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download, MousePointer2
 } from 'lucide-react'
+import emailjs from '@emailjs/browser'
 import StoreBuilder from '../components/StoreBuilder'
 
 const NAV_ITEMS = [
@@ -310,26 +311,25 @@ export default function Admin() {
     let sent = 0
     let errors = []
     try {
-      const { default: emailjs } = await import('@emailjs/browser')
-      for (const email of subscribers) {
+      for (const sub of subscribers) {
         try {
           await emailjs.send(
             emailjsKeys.serviceId,
             emailjsKeys.templateId,
             {
-              to_email: email,
-              email: email,
-              to_name: email.split('@')[0],
+              to_email: sub,
+              email: sub,
+              to_name: sub.split('@')[0],
               subject: emailDraft.subject,
               message: emailDraft.message,
               store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
             },
-            emailjsKeys.publicKey
+            { publicKey: emailjsKeys.publicKey }
           )
           sent++
         } catch (e) {
-          console.warn('Error enviando a', email, e?.text || e)
-          errors.push(email + ': ' + (e?.text || e?.message || 'Error desconocido'))
+          console.warn('Error enviando a', sub, e?.text || e)
+          errors.push(sub + ': ' + (e?.text || e?.message || 'Error desconocido'))
         }
       }
       if (sent > 0) {
@@ -341,7 +341,7 @@ export default function Admin() {
       }
     } catch (err) {
       console.error('EmailJS error:', err)
-      alert('Error al cargar EmailJS: ' + (err?.message || err))
+      alert('Error: ' + (err?.message || err))
     }
     setSendingEmails(false)
   }
