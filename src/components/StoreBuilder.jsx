@@ -156,7 +156,9 @@ function SectionEditor({ section, onUpdate, onClose }) {
   const update = (key, val) => setConfig(prev => ({ ...prev, [key]: val }))
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-lg p-4 absolute right-0 top-0 w-72 z-50">
+    <>
+      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="bg-white rounded-xl border border-gray-200 shadow-xl p-4 fixed right-6 top-1/2 -translate-y-1/2 w-72 z-50 max-h-[80vh] overflow-y-auto">
       <div className="flex items-center justify-between mb-3">
         <h4 className="text-sm font-semibold text-gray-800">
           {BLOCK_CATALOG.find(b => b.type === type)?.emoji} Editar {BLOCK_CATALOG.find(b => b.type === type)?.label}
@@ -262,7 +264,8 @@ function SectionEditor({ section, onUpdate, onClose }) {
       >
         <Check size={14} /> Aplicar
       </button>
-    </div>
+      </div>
+    </>
   )
 }
 
@@ -423,10 +426,7 @@ export default function StoreBuilder({ onSave }) {
               {sections.map((section, idx) => (
                 <div
                   key={section.id}
-                  draggable
-                  onDragStart={e => handleDragStart(e, idx)}
                   onDragOver={e => handleDragOver(e, idx)}
-                  onDragEnd={() => { setDragIdx(null); setOverIdx(null) }}
                   onDrop={e => handleDrop(e, idx)}
                   className={`relative group transition-all duration-200 ${
                     !section.visible ? 'opacity-40' : ''
@@ -437,7 +437,12 @@ export default function StoreBuilder({ onSave }) {
                   {/* Hover controls */}
                   <div className="absolute inset-x-0 top-0 z-40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                     <div className="flex items-center justify-between px-2 py-1 pointer-events-auto">
-                      <div className="flex items-center gap-1 bg-blue-500 rounded-md px-2 py-0.5 shadow-lg cursor-grab active:cursor-grabbing">
+                      <div
+                        draggable
+                        onDragStart={e => handleDragStart(e, idx)}
+                        onDragEnd={() => { setDragIdx(null); setOverIdx(null) }}
+                        className="flex items-center gap-1 bg-blue-500 rounded-md px-2 py-0.5 shadow-lg cursor-grab active:cursor-grabbing"
+                      >
                         <GripVertical size={12} className="text-white/70" />
                         <span className="text-[10px] text-white font-medium">
                           {BLOCK_CATALOG.find(b => b.type === section.type)?.emoji}{' '}
@@ -475,15 +480,13 @@ export default function StoreBuilder({ onSave }) {
                     <SectionPreview section={section} theme={theme} />
                   </div>
 
-                  {/* Inline editor */}
+                  {/* Editor panel (fixed position) */}
                   {editing === section.id && (
-                    <div className="absolute top-0 right-full mr-2 z-50" style={{ width: 288 }}>
-                      <SectionEditor
-                        section={section}
-                        onUpdate={updateSection}
-                        onClose={() => setEditing(null)}
-                      />
-                    </div>
+                    <SectionEditor
+                      section={section}
+                      onUpdate={updateSection}
+                      onClose={() => setEditing(null)}
+                    />
                   )}
                 </div>
               ))}

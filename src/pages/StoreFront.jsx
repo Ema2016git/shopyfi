@@ -21,6 +21,8 @@ export default function StoreFront() {
   const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
   const [products, setProducts] = useState(() => getProducts())
   const [t, setT] = useState(() => getTheme())
+  const [nlEmail, setNlEmail] = useState('')
+  const [nlDone, setNlDone] = useState(false)
 
   useEffect(() => {
     if (!ready) {
@@ -170,13 +172,13 @@ export default function StoreFront() {
   }
 
   const renderText = (cfg) => (
-    <section key={`text-${Math.random()}`} className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
+    <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
       <p className="text-gray-700 text-lg leading-relaxed whitespace-pre-wrap">{cfg?.content || ''}</p>
     </section>
   )
 
   const renderImage = (cfg) => cfg?.url ? (
-    <section key={`img-${Math.random()}`} className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
       {cfg.link ? (
         <Link to={cfg.link}><img src={cfg.url} alt="" className="w-full object-cover rounded-2xl" style={{ height: cfg.height || 200 }} /></Link>
       ) : (
@@ -186,20 +188,49 @@ export default function StoreFront() {
   ) : null
 
   const renderSeparator = () => (
-    <div key={`sep-${Math.random()}`} className="max-w-7xl mx-auto px-4 sm:px-6 py-4"><hr className="border-gray-200" /></div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4"><hr className="border-gray-200" /></div>
   )
 
+  const handleSubscribe = () => {
+    if (!nlEmail || !nlEmail.includes('@')) return
+    const subs = JSON.parse(localStorage.getItem('shopyfi_subscribers') || '[]')
+    if (!subs.includes(nlEmail)) {
+      subs.push(nlEmail)
+      localStorage.setItem('shopyfi_subscribers', JSON.stringify(subs))
+    }
+    setNlDone(true)
+    setNlEmail('')
+    setTimeout(() => setNlDone(false), 4000)
+  }
+
   const renderNewsletter = (cfg) => (
-    <section key="newsletter" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
       <div className="rounded-2xl p-10 text-center" style={{ backgroundColor: primaryColor + '10' }}>
         <h3 className="text-xl font-bold text-gray-900 mb-2">✉️ Suscríbete a nuestro newsletter</h3>
         <p className="text-gray-500 text-sm mb-4">Recibe ofertas exclusivas y novedades.</p>
-        <div className="flex gap-2 max-w-md mx-auto">
-          <input type="email" placeholder="tu@email.com" className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none" />
-          <button className={`px-5 py-2.5 ${btnRadius} text-white text-sm font-medium`} style={{ backgroundColor: primaryColor }}>
-            {cfg?.buttonText || 'Suscribirme'}
-          </button>
-        </div>
+        {nlDone ? (
+          <div className="flex items-center justify-center gap-2 text-green-600 font-medium">
+            <span className="text-lg">✅</span> ¡Gracias por suscribirte!
+          </div>
+        ) : (
+          <div className="flex gap-2 max-w-md mx-auto">
+            <input
+              type="email"
+              value={nlEmail}
+              onChange={e => setNlEmail(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleSubscribe()}
+              placeholder="tu@email.com"
+              className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-gray-400"
+            />
+            <button
+              onClick={handleSubscribe}
+              className={`px-5 py-2.5 ${btnRadius} text-white text-sm font-medium hover:opacity-90 transition-opacity`}
+              style={{ backgroundColor: primaryColor }}
+            >
+              {cfg?.buttonText || 'Suscribirme'}
+            </button>
+          </div>
+        )}
       </div>
     </section>
   )
