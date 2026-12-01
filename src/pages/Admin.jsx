@@ -127,6 +127,7 @@ export default function Admin() {
   const [emailDraft, setEmailDraft] = useState({ subject: '', message: '' })
   const [sendingEmails, setSendingEmails] = useState(false)
   const [emailsSent, setEmailsSent] = useState(false)
+  const [qrCopied, setQrCopied] = useState(false)
 
   const cloudSync = useCallback(() => { syncToCloud().catch(() => {}) }, [])
 
@@ -543,6 +544,62 @@ export default function Admin() {
                     <ShoppingCart size={20} className="text-gray-400 mx-auto mb-3" />
                     <p className="text-sm text-gray-500">No hay actividad para mostrar</p>
                     <p className="text-xs text-gray-400 mt-1">Cuando recibas pedidos, aparecerán aquí.</p>
+                  </div>
+                </div>
+
+                {/* QR Code de la tienda */}
+                <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-900 mb-1">📱 QR de tu tienda</h3>
+                      <p className="text-xs text-gray-500 mb-3">Escanea o comparte para abrir tu tienda desde cualquier dispositivo.</p>
+                      <div className="flex items-center gap-2 bg-gray-50 rounded-lg px-3 py-2 mb-3">
+                        <span className="text-xs text-gray-600 font-mono truncate">{window.location.origin}/tienda</span>
+                        <button
+                          onClick={() => { navigator.clipboard.writeText(window.location.origin + '/tienda'); setQrCopied(true); setTimeout(() => setQrCopied(false), 2000) }}
+                          className="text-xs text-shopify-green hover:underline flex-shrink-0 font-medium"
+                        >
+                          {qrCopied ? '✅ Copiado' : '📋 Copiar'}
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => {
+                            const link = document.createElement('a')
+                            link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(window.location.origin + '/tienda')}`
+                            link.download = 'mi-tienda-qr.png'
+                            link.click()
+                          }}
+                          className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          ⬇️ Descargar QR
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (navigator.share) {
+                              navigator.share({ title: storeName, url: window.location.origin + '/tienda' })
+                            } else {
+                              navigator.clipboard.writeText(window.location.origin + '/tienda')
+                              setQrCopied(true); setTimeout(() => setQrCopied(false), 2000)
+                            }
+                          }}
+                          className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          🔗 Compartir
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex-shrink-0 ml-4">
+                      <div className="bg-white border-2 border-gray-100 rounded-xl p-2 shadow-sm">
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/tienda')}`}
+                          alt="QR Code"
+                          width={120}
+                          height={120}
+                          className="rounded-lg"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
 
