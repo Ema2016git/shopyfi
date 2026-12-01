@@ -9,6 +9,7 @@ import {
   Upload, ArrowLeft, Trash2, Edit2, Check, Image, Download, MousePointer2
 } from 'lucide-react'
 import StoreBuilder from '../components/StoreBuilder'
+import ImageUploader from '../components/ImageUploader'
 
 const NAV_ITEMS = [
   { icon: Home, label: 'Inicio', id: 'home' },
@@ -674,11 +675,11 @@ export default function Admin() {
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
                       <textarea value={productForm.description} onChange={e => setProductForm({...productForm, description: e.target.value})} rows={3} placeholder="Describe tu producto..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent resize-none" />
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1.5">URL de imagen (opcional)</label>
-                      <input type="url" value={productForm.image} onChange={e => setProductForm({...productForm, image: e.target.value})} placeholder="https://..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent" />
-                      <p className="text-xs text-gray-400 mt-1">Si no pones una, se usará una imagen por defecto.</p>
-                    </div>
+                    <ImageUploader
+                      label="Imagen del producto"
+                      value={productForm.image}
+                      onChange={url => setProductForm({...productForm, image: url})}
+                    />
                     <div className="border border-gray-200 rounded-lg p-4 bg-gray-50/50">
                       <div className="flex items-center justify-between mb-2">
                         <div>
@@ -1164,10 +1165,11 @@ export default function Admin() {
                         <label className="block text-xs font-medium text-gray-600 mb-1">Subtítulo</label>
                         <input type="text" value={theme.heroSubtitle} onChange={e => setTheme({...theme, heroSubtitle: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
                       </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">URL de imagen del hero</label>
-                        <input type="url" value={theme.heroImage} onChange={e => setTheme({...theme, heroImage: e.target.value})} placeholder="https://..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
-                      </div>
+                      <ImageUploader
+                        label="Imagen del hero"
+                        value={theme.heroImage}
+                        onChange={url => setTheme({...theme, heroImage: url})}
+                      />
                     </div>
                   </div>
 
@@ -1183,10 +1185,11 @@ export default function Admin() {
                         <label className="block text-xs font-medium text-gray-600 mb-1">Subtítulo del banner</label>
                         <input type="text" value={theme.bannerSubtitle} onChange={e => setTheme({...theme, bannerSubtitle: e.target.value})} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
                       </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">URL de imagen del banner</label>
-                        <input type="url" value={theme.bannerImage} onChange={e => setTheme({...theme, bannerImage: e.target.value})} placeholder="https://..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
-                      </div>
+                      <ImageUploader
+                        label="Imagen del banner"
+                        value={theme.bannerImage}
+                        onChange={url => setTheme({...theme, bannerImage: url})}
+                      />
                     </div>
                   </div>
 
@@ -1400,16 +1403,11 @@ export default function Admin() {
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
                       <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu promoción..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1.5">URL de imagen</label>
-                      <input type="url" value={campaignForm.image} onChange={e => setCampaignForm({...campaignForm, image: e.target.value})} placeholder="https://..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
-                      <p className="text-xs text-gray-400 mt-1">Se mostrará como banner en tu tienda.</p>
-                      {campaignForm.image && (
-                        <div className="mt-2 rounded-lg overflow-hidden h-32 bg-gray-100">
-                          <img src={campaignForm.image} alt="Preview" className="w-full h-full object-cover" />
-                        </div>
-                      )}
-                    </div>
+                    <ImageUploader
+                      label="Imagen de la promoción"
+                      value={campaignForm.image}
+                      onChange={url => setCampaignForm({...campaignForm, image: url})}
+                    />
                     <div className="flex justify-end gap-2 pt-2">
                       <button onClick={() => setShowCampaignForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
                       <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear promoción</button>
