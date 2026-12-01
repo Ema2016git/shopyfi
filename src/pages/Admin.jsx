@@ -114,6 +114,19 @@ export default function Admin() {
   })
   const [showCampaignForm, setShowCampaignForm] = useState(false)
   const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '' })
+  const [marketingTab, setMarketingTab] = useState('promos')
+  const [subscribers, setSubscribers] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_subscribers') || '[]') } catch { return [] }
+  })
+  const [emailjsKeys, setEmailjsKeys] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_emailjs') || '{}') } catch { return {} }
+  })
+  const [emailjsConfigured, setEmailjsConfigured] = useState(() => {
+    try { const k = JSON.parse(localStorage.getItem('shopyfi_emailjs') || '{}'); return !!(k.publicKey && k.serviceId && k.templateId) } catch { return false }
+  })
+  const [emailDraft, setEmailDraft] = useState({ subject: '', message: '' })
+  const [sendingEmails, setSendingEmails] = useState(false)
+  const [emailsSent, setEmailsSent] = useState(false)
 
   const cloudSync = useCallback(() => { syncToCloud().catch(() => {}) }, [])
 
@@ -289,6 +302,29 @@ export default function Admin() {
     const updated = campaigns.filter(c => c.id !== id)
     setCampaigns(updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
+  }
+
+  const handleSendEmails = async () => {
+    if (!emailjsKeys.publicKey || subscribers.length === 0) return
+    setSendingEmails(true)
+    try {
+      const emailjs = await import('@emailjs/browser')
+      emailjs.init(emailjsKeys.publicKey)
+      for (const email of subscribers) {
+        await emailjs.send(emailjsKeys.serviceId, emailjsKeys.templateId, {
+          to_email: email,
+          subject: emailDraft.subject,
+          message: emailDraft.message,
+          store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
+        })
+      }
+      setEmailsSent(true)
+      setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '' }) }, 3000)
+    } catch (err) {
+      console.error('Error enviando emails:', err)
+      alert('Error al enviar emails. Revisa tu configuración de EmailJS.')
+    }
+    setSendingEmails(false)
   }
 
   return (
@@ -1312,39 +1348,202 @@ export default function Admin() {
                       <Plus size={14} /> Crear promoción
                     </button>
                   </div>
-                  {campaigns.length > 0 ? (
-                    <div className="space-y-3">
-                      {campaigns.map(c => (
-                        <div key={c.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden">
-                          {c.image && (
-                            <div className="h-32 bg-gray-100">
-                              <img src={c.image} alt={c.name} className="w-full h-full object-cover" />
-                            </div>
-                          )}
-                          <div className="p-4 flex items-center justify-between">
-                            <div>
-                              <p className="text-sm font-medium text-gray-900">{c.name}</p>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                                  {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
-                                </span>
-                                <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+
+                  {/* Tabs: Promociones | Suscriptores | Enviar email */}
+                  <div className="flex gap-1 mb-4 bg-gray-100 rounded-lg p-1">
+                    {[
+                      { id: 'promos', label: '📢 Promociones' },
+                      { id: 'subscribers', label: '📧 Suscriptores' },
+                      { id: 'send-email', label: '✉️ Enviar email' },
+                    ].map(tab => (
+                      <button
+                        key={tab.id}
+                        onClick={() => setMarketingTab(tab.id)}
+                        className={`flex-1 text-xs font-medium py-2 rounded-md transition-colors ${
+                          marketingTab === tab.id ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Tab: Promociones */}
+                  {marketingTab === 'promos' && (
+                    <>
+                      {campaigns.length > 0 ? (
+                        <div className="space-y-3">
+                          {campaigns.map(c => (
+                            <div key={c.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden">
+                              {c.image && (
+                                <div className="h-32 bg-gray-100">
+                                  <img src={c.image} alt={c.name} className="w-full h-full object-cover" />
+                                </div>
+                              )}
+                              <div className="p-4 flex items-center justify-between">
+                                <div>
+                                  <p className="text-sm font-medium text-gray-900">{c.name}</p>
+                                  <div className="flex items-center gap-2 mt-1">
+                                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                                      {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
+                                    </span>
+                                    <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+                                  </div>
+                                  {c.description && <p className="text-xs text-gray-400 mt-1 max-w-md truncate">{c.description}</p>}
+                                </div>
+                                <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"><Trash2 size={14} /></button>
                               </div>
-                              {c.description && <p className="text-xs text-gray-400 mt-1 max-w-md truncate">{c.description}</p>}
                             </div>
-                            <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"><Trash2 size={14} /></button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
+                          <Megaphone size={32} className="text-gray-300 mx-auto mb-3" />
+                          <p className="text-sm font-medium text-gray-900 mb-1">Crea tu primera promoción</p>
+                          <p className="text-xs text-gray-500 max-w-xs mx-auto mb-4">Llega a más clientes con promociones de marketing.</p>
+                          <button onClick={() => setShowCampaignForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
+                            <Plus size={14} /> Crear promoción
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Tab: Suscriptores */}
+                  {marketingTab === 'subscribers' && (
+                    <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm">
+                      <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+                        <div>
+                          <h3 className="text-sm font-semibold text-gray-900">📧 Suscriptores del newsletter</h3>
+                          <p className="text-xs text-gray-500 mt-0.5">{subscribers.length} {subscribers.length === 1 ? 'suscriptor' : 'suscriptores'}</p>
+                        </div>
+                        {subscribers.length > 0 && (
+                          <button
+                            onClick={() => {
+                              const csv = 'Email\n' + subscribers.join('\n')
+                              const blob = new Blob([csv], { type: 'text/csv' })
+                              const url = URL.createObjectURL(blob)
+                              const a = document.createElement('a'); a.href = url; a.download = 'suscriptores.csv'; a.click()
+                            }}
+                            className="text-xs text-shopify-green hover:underline flex items-center gap-1"
+                          >
+                            <Download size={12} /> Exportar CSV
+                          </button>
+                        )}
+                      </div>
+                      {subscribers.length > 0 ? (
+                        <div className="divide-y divide-gray-50">
+                          {subscribers.map((email, i) => (
+                            <div key={i} className="px-4 py-3 flex items-center justify-between hover:bg-gray-50">
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 bg-shopify-green/10 text-shopify-green rounded-full flex items-center justify-center text-xs font-bold">
+                                  {email[0].toUpperCase()}
+                                </div>
+                                <span className="text-sm text-gray-700">{email}</span>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  const updated = subscribers.filter((_, j) => j !== i)
+                                  setSubscribers(updated)
+                                  localStorage.setItem('shopyfi_subscribers', JSON.stringify(updated))
+                                }}
+                                className="text-gray-300 hover:text-red-500 transition-colors"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="p-10 text-center">
+                          <p className="text-sm text-gray-500">Aún no hay suscriptores.</p>
+                          <p className="text-xs text-gray-400 mt-1">Los clientes se suscriben desde el newsletter de tu tienda.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Tab: Enviar email */}
+                  {marketingTab === 'send-email' && (
+                    <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-6">
+                      <h3 className="text-sm font-semibold text-gray-900 mb-4">✉️ Enviar email a suscriptores</h3>
+                      {!emailjsConfigured ? (
+                        <div className="space-y-4">
+                          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                            <p className="text-sm font-medium text-blue-800 mb-2">Configura EmailJS (gratis)</p>
+                            <ol className="text-xs text-blue-700 space-y-1.5 list-decimal pl-4">
+                              <li>Ve a <a href="https://www.emailjs.com" target="_blank" rel="noreferrer" className="underline font-medium">emailjs.com</a> y crea una cuenta gratis</li>
+                              <li>En <strong>Email Services</strong> → conecta tu Gmail</li>
+                              <li>En <strong>Email Templates</strong> → crea un template con variables: <code className="bg-blue-100 px-1 rounded">{'{{subject}}'}</code>, <code className="bg-blue-100 px-1 rounded">{'{{message}}'}</code>, <code className="bg-blue-100 px-1 rounded">{'{{to_email}}'}</code></li>
+                              <li>Copia los 3 IDs y pégalos abajo</li>
+                            </ol>
+                          </div>
+                          <div className="space-y-3">
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">Public Key</label>
+                              <input value={emailjsKeys.publicKey} onChange={e => setEmailjsKeys({...emailjsKeys, publicKey: e.target.value})} placeholder="Ej: abc123XYZ" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">Service ID</label>
+                              <input value={emailjsKeys.serviceId} onChange={e => setEmailjsKeys({...emailjsKeys, serviceId: e.target.value})} placeholder="Ej: service_xyz" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">Template ID</label>
+                              <input value={emailjsKeys.templateId} onChange={e => setEmailjsKeys({...emailjsKeys, templateId: e.target.value})} placeholder="Ej: template_xyz" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                            </div>
+                            <button
+                              onClick={() => {
+                                if (emailjsKeys.publicKey && emailjsKeys.serviceId && emailjsKeys.templateId) {
+                                  localStorage.setItem('shopyfi_emailjs', JSON.stringify(emailjsKeys))
+                                  setEmailjsConfigured(true)
+                                }
+                              }}
+                              disabled={!emailjsKeys.publicKey || !emailjsKeys.serviceId || !emailjsKeys.templateId}
+                              className="w-full py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors"
+                            >
+                              Guardar configuración
+                            </button>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
-                      <Megaphone size={32} className="text-gray-300 mx-auto mb-3" />
-                      <p className="text-sm font-medium text-gray-900 mb-1">Crea tu primera promoción</p>
-                      <p className="text-xs text-gray-500 max-w-xs mx-auto mb-4">Llega a más clientes con promocións de marketing.</p>
-                      <button onClick={() => setShowCampaignForm(true)} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
-                        <Plus size={14} /> Crear promoción
-                      </button>
+                      ) : (
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Asunto</label>
+                            <input value={emailDraft.subject} onChange={e => setEmailDraft({...emailDraft, subject: e.target.value})} placeholder="Ej: ¡Nuevos productos disponibles!" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Mensaje</label>
+                            <textarea value={emailDraft.message} onChange={e => setEmailDraft({...emailDraft, message: e.target.value})} rows={5} placeholder="Escribe tu mensaje aquí..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <p className="text-xs text-gray-500">Se enviará a <strong>{subscribers.length}</strong> suscriptores</p>
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => {
+                                  localStorage.removeItem('shopyfi_emailjs')
+                                  setEmailjsConfigured(false)
+                                }}
+                                className="text-xs text-gray-400 hover:text-red-500 px-2 py-1"
+                              >
+                                Reconfigurar
+                              </button>
+                              <button
+                                onClick={handleSendEmails}
+                                disabled={!emailDraft.subject || !emailDraft.message || subscribers.length === 0 || sendingEmails}
+                                className="px-4 py-2 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5"
+                              >
+                                {sendingEmails ? (
+                                  <><svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" /></svg> Enviando...</>
+                                ) : emailsSent ? (
+                                  <><Check size={14} /> ¡Enviados!</>
+                                ) : (
+                                  '📨 Enviar a todos'
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
