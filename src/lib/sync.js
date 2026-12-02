@@ -1,29 +1,19 @@
 import { supabase, isSupabaseReady } from './supabase'
 import { getBranches, BRANCH_KEYS } from './branches'
 
-const STORE_KEYS = [
-  'shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products',
-  'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery',
-  'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns',
-  'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_sections',
-  'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
-]
-
 function getStoreId() {
   return localStorage.getItem('shopyfi_admin_pin') || null
 }
 
-// Track whether admin has pulled from cloud this session
-let adminSynced = false
+let hasPulled = false
 
 /**
- * Pull latest data from cloud BEFORE allowing any push.
- * Call this when admin opens. Returns true if data was loaded.
+ * Pull latest data from cloud. Call when admin opens.
  */
 export async function pullFromCloud() {
-  if (!isSupabaseReady()) return false
+  if (!isSupabaseReady()) { hasPulled = true; return false }
   const storeId = getStoreId()
-  if (!storeId) return false
+  if (!storeId) { hasPulled = true; return false }
 
   try {
     const { data: row, error } = await supabase
@@ -32,42 +22,49 @@ export async function pullFromCloud() {
       .eq('id', storeId)
       .single()
 
-    if (error || !row) { adminSynced = true; return false }
+    if (error || !row) { hasPulled = true; return false }
 
-    const serverTime = row.updated_at
-    const localTime = localStorage.getItem('shopyfi_cloud_time') || ''
-
-    // Server has newer data → update localStorage
-    if (serverTime > localTime) {
-      const parsed = JSON.parse(row.data)
-      Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
-      localStorage.setItem('shopyfi_cloud_time', serverTime)
-    }
-
-    adminSynced = true
+    const parsed = JSON.parse(row.data)
+    // Restore ALL keys from cloud
+    Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
+    localStorage.setItem('shopyfi_cloud_time', row.updated_at)
+    hasPulled = true
+    console.log('[sync] Pulled from cloud OK')
     return true
-  } catch {
-    adminSynced = true
+  } catch (e) {
+    console.warn('[sync] Pull failed:', e)
+    hasPulled = true
     return false
   }
 }
 
 /**
- * Push local data to cloud. Only works AFTER pullFromCloud was called this session.
- * This prevents old data from overwriting new data.
+ * Push ALL local data to cloud.
  */
 export async function syncToCloud() {
   if (!isSupabaseReady()) return
-  if (!adminSynced) return // Don't push until we've pulled first
+  if (!hasPulled) return
   const storeId = getStoreId()
   if (!storeId) return
 
+  // Collect everything
   const payload = {}
-  STORE_KEYS.forEach(k => {
+
+  // All known keys
+  const allKeys = [
+    'shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products',
+    'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery',
+    'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns',
+    'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_sections',
+    'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
+    'shopyfi_subscribers', 'shopyfi_emailjs', 'shopyfi_email_count',
+  ]
+  allKeys.forEach(k => {
     const v = localStorage.getItem(k)
     if (v) payload[k] = v
   })
 
+  // All branch-specific keys
   const branches = getBranches()
   branches.forEach(b => {
     BRANCH_KEYS.forEach(baseName => {
@@ -78,14 +75,19 @@ export async function syncToCloud() {
   })
 
   const now = new Date().toISOString()
-  const { error } = await supabase
-    .from('stores')
-    .upsert({ id: storeId, data: JSON.stringify(payload), updated_at: now })
+  try {
+    const { error } = await supabase
+      .from('stores')
+      .upsert({ id: storeId, data: JSON.stringify(payload), updated_at: now })
 
-  if (!error) {
-    localStorage.setItem('shopyfi_cloud_time', now)
-  } else {
-    console.warn('Sync to cloud failed:', error.message)
+    if (error) {
+      console.warn('[sync] Push failed:', error.message)
+    } else {
+      localStorage.setItem('shopyfi_cloud_time', now)
+      console.log('[sync] Pushed to cloud OK')
+    }
+  } catch (e) {
+    console.warn('[sync] Push error:', e)
   }
 }
 
@@ -108,22 +110,16 @@ export async function loadStoreByPin(pin) {
     const parsed = JSON.parse(row.data)
     Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
     localStorage.setItem('shopyfi_cloud_time', row.updated_at)
-    adminSynced = true
+    hasPulled = true
     return true
   } catch {
     return false
   }
 }
 
-const PUBLIC_KEYS = [
-  'shopyfi_store_name', 'shopyfi_admin_products', 'shopyfi_theme',
-  'shopyfi_campaigns', 'shopyfi_discounts', 'shopyfi_sections',
-  'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
-]
-
 /**
- * Load store data for public visitors.
- * ALWAYS fetches fresh data from Supabase.
+ * Load store data for public visitors (storefront).
+ * ALWAYS fetches fresh data from Supabase, no caching.
  */
 export async function loadPublicStore() {
   if (!isSupabaseReady()) {
@@ -133,30 +129,27 @@ export async function loadPublicStore() {
   try {
     const { data: rows, error } = await supabase
       .from('stores')
-      .select('data, updated_at')
+      .select('data')
       .order('updated_at', { ascending: false })
       .limit(1)
 
     if (error || !rows || rows.length === 0) {
+      console.warn('[sync] No store data found')
       return !!localStorage.getItem('shopyfi_admin_products')
     }
 
-    const serverTime = rows[0].updated_at
-    const localTime = localStorage.getItem('shopyfi_last_sync') || ''
+    const parsed = JSON.parse(rows[0].data)
+    // Restore ALL keys — not just a subset
+    Object.entries(parsed).forEach(([k, v]) => {
+      // Don't overwrite PIN or security on visitor devices
+      if (k === 'shopyfi_admin_pin' || k === 'shopyfi_security_q' || k === 'shopyfi_security_a') return
+      localStorage.setItem(k, v)
+    })
 
-    if (serverTime !== localTime) {
-      const parsed = JSON.parse(rows[0].data)
-      PUBLIC_KEYS.forEach(k => {
-        if (parsed[k]) localStorage.setItem(k, parsed[k])
-      })
-      Object.keys(parsed).forEach(k => {
-        if (k.startsWith('shopyfi_b_')) localStorage.setItem(k, parsed[k])
-      })
-      localStorage.setItem('shopyfi_last_sync', serverTime)
-    }
-
+    console.log('[sync] Public store loaded OK')
     return true
-  } catch {
+  } catch (e) {
+    console.warn('[sync] Public load error:', e)
     return !!localStorage.getItem('shopyfi_admin_products')
   }
 }
