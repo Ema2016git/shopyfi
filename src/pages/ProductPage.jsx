@@ -12,13 +12,11 @@ export default function ProductPage() {
   const [products, setProducts] = useState(() => getProducts())
 
   useEffect(() => {
-    if (!ready) {
-      loadPublicStore().then(ok => {
-        if (ok) setProducts(getProducts())
-        setReady(true)
-      })
-    }
-  }, [ready])
+    loadPublicStore().then(ok => {
+      if (ok) setProducts(getProducts())
+      setReady(true)
+    })
+  }, [])
 
   const product = products.find(p => String(p.id) === id)
   const { addItem } = useCart()

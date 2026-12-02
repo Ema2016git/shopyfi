@@ -17,14 +17,12 @@ export default function StoreNav() {
   const [themeData, setThemeData] = useState(() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}') } catch { return {} } })
 
   useEffect(() => {
-    if (!localStorage.getItem('shopyfi_admin_products')) {
-      loadPublicStore().then(ok => {
-        if (ok) {
-          setStoreName(localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
-          try { setThemeData(JSON.parse(localStorage.getItem('shopyfi_theme') || '{}')) } catch {}
-        }
-      })
-    }
+    loadPublicStore().then(ok => {
+      if (ok) {
+        setStoreName(localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
+        try { setThemeData(JSON.parse(localStorage.getItem('shopyfi_theme') || '{}')) } catch {}
+      }
+    })
   }, [])
 
   const themeColor = themeData.primaryColor || '#008060'

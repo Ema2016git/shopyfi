@@ -74,6 +74,8 @@ export default function Admin() {
     setDiscounts(branchGetFor(id, 'discounts', []))
     setCampaigns(branchGetFor(id, 'campaigns', []))
     setSubscribers(branchGetFor(id, 'subscribers', []))
+    setDownloads(branchGetFor(id, 'downloads', []))
+    setPaymentMethods(branchGetFor(id, 'payments', null) || defaultPayments)
   }
 
   function branchGetFor(bId, baseName, fallback) {

@@ -5,6 +5,12 @@ import { saveOrderToCloud } from '../lib/orders'
 
 function getPaymentMethods() {
   try {
+    // Try branch-specific first, then legacy
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bData = localStorage.getItem(`shopyfi_b_${bid}_payments`)
+      if (bData) return JSON.parse(bData).filter(p => p.active)
+    }
     return JSON.parse(localStorage.getItem('shopyfi_payments') || '[]').filter(p => p.active)
   } catch { return [] }
 }

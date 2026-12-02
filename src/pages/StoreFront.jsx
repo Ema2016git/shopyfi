@@ -237,10 +237,20 @@ export default function StoreFront() {
 
   const handleSubscribe = () => {
     if (!nlEmail || !nlEmail.includes('@')) return
+    // Save to shared key
     const subs = JSON.parse(localStorage.getItem('shopyfi_subscribers') || '[]')
     if (!subs.includes(nlEmail)) {
       subs.push(nlEmail)
       localStorage.setItem('shopyfi_subscribers', JSON.stringify(subs))
+    }
+    // Also save to active branch key
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bSubs = JSON.parse(localStorage.getItem(`shopyfi_b_${bid}_subscribers`) || '[]')
+      if (!bSubs.includes(nlEmail)) {
+        bSubs.push(nlEmail)
+        localStorage.setItem(`shopyfi_b_${bid}_subscribers`, JSON.stringify(bSubs))
+      }
     }
     setNlDone(true)
     setNlEmail('')

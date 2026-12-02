@@ -22,13 +22,11 @@ export default function Catalog() {
   const [products, setProducts] = useState(() => getProducts())
 
   useEffect(() => {
-    if (!ready) {
-      loadPublicStore().then(ok => {
-        if (ok) setProducts(getProducts())
-        setReady(true)
-      })
-    }
-  }, [ready])
+    loadPublicStore().then(ok => {
+      if (ok) setProducts(getProducts())
+      setReady(true)
+    })
+  }, [])
 
   useEffect(() => {
     setCategory(catParam)
