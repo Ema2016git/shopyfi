@@ -432,6 +432,10 @@ export default function Admin() {
       alert(`⚠️ Solo te quedan ${200 - emailCount} emails este mes. Tienes ${subscribers.length} suscriptores.`)
       return
     }
+    if (emailDraft.image && emailDraft.image.startsWith('data:')) {
+      alert('⚠️ La imagen es muy pesada para el email. Usa una imagen de internet (pega la URL) o sube la imagen primero a Supabase Storage.')
+      return
+    }
     setSendingEmails(true)
     let sent = 0
     let errors = []
@@ -448,7 +452,7 @@ export default function Admin() {
               to_email: sub,
               subject: emailDraft.subject,
               message: emailDraft.message,
-              image_url: emailDraft.image || '',
+              image_url: (emailDraft.image && !emailDraft.image.startsWith('data:')) ? emailDraft.image : '',
               store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
             },
           }),
