@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { syncToCloud, pullFromCloud } from '../lib/sync'
+import { loadOrdersFromCloud } from '../lib/orders'
 import {
   Home, Package, ShoppingCart, Users, BarChart3, Megaphone,
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
@@ -188,6 +189,11 @@ export default function Admin() {
   const [uploadingPdf, setUploadingPdf] = useState(false)
   const [dragOverPdf, setDragOverPdf] = useState(false)
 
+  // Orders
+  const [adminOrders, setAdminOrders] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]') } catch { return [] }
+  })
+
   // Payment methods
   const defaultPayments = [
     { id: 'paypal', name: 'PayPal', icon: '💳', desc: 'Acepta pagos con PayPal', active: false, config: { email: '' } },
@@ -232,6 +238,10 @@ export default function Admin() {
         setPaymentMethods(bg('payments', null) || defaultPayments)
         setBranches(getBranches())
       }
+      // Load orders from cloud
+      loadOrdersFromCloud().then(orders => {
+        setAdminOrders(orders)
+      })
       setAdminReady(true)
     })
   }, [])
@@ -1138,22 +1148,20 @@ export default function Admin() {
 
           {/* ===== ORDERS ===== */}
           {activeNav === 'orders' && (() => {
-            const orders = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]') } catch { return [] } })()
+            const orders = adminOrders
+            const refreshOrders = () => {
+              loadOrdersFromCloud().then(o => setAdminOrders(o))
+            }
             const updateOrderStatus = (orderId, newStatus) => {
               const updated = orders.map(o => o.id === orderId ? { ...o, status: newStatus } : o)
+              setAdminOrders(updated)
               localStorage.setItem('shopyfi_orders', JSON.stringify(updated))
-              cloudSync()
-              window.dispatchEvent(new Event('storage'))
-              setActiveNav('home')
-              setTimeout(() => setActiveNav('orders'), 10)
             }
             const deleteOrder = (orderId) => {
               if (!confirm('¿Eliminar este pedido?')) return
               const updated = orders.filter(o => o.id !== orderId)
+              setAdminOrders(updated)
               localStorage.setItem('shopyfi_orders', JSON.stringify(updated))
-              cloudSync()
-              setActiveNav('home')
-              setTimeout(() => setActiveNav('orders'), 10)
             }
             const pendingCount = orders.filter(o => o.status === 'pending_payment' || o.status === 'pending').length
             const getPaymentLabel = (pm) => {
@@ -1168,7 +1176,10 @@ export default function Admin() {
             <div className="max-w-[800px]">
               <div className="flex items-center justify-between mb-4">
                 <h1 className="text-xl font-semibold text-gray-900">Pedidos <span className="text-sm font-normal text-gray-400">({orders.length})</span></h1>
-                {pendingCount > 0 && <span className="text-xs bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full font-medium">{pendingCount} pendiente{pendingCount > 1 ? 's' : ''}</span>}
+                <div className="flex items-center gap-2">
+                  {pendingCount > 0 && <span className="text-xs bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full font-medium">{pendingCount} pendiente{pendingCount > 1 ? 's' : ''}</span>}
+                  <button onClick={refreshOrders} className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-1.5 rounded-lg transition-colors">🔄 Actualizar</button>
+                </div>
               </div>
               {orders.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">

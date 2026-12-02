@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X, Minus, Plus, ShoppingBag, Check, Lock, ArrowLeft, Copy } from 'lucide-react'
 import { useCart } from '../context/CartContext'
+import { saveOrderToCloud } from '../lib/orders'
 
 function getPaymentMethods() {
   try {
@@ -32,24 +33,22 @@ export default function CartDrawer() {
 
     setStep('processing')
 
-    // Save order to localStorage
+    // Save order to cloud + local
     const order = {
       id: 'ORD-' + Date.now().toString(36).toUpperCase(),
       items: items.map(i => ({ name: i.product.name, qty: i.qty, price: i.product.price, size: i.size, color: i.color, customText: i.customText })),
       total,
       customer: customerInfo,
-      paymentMethod: selectedPayment,
+      paymentMethod: { id: selectedPayment.id, name: selectedPayment.name, icon: selectedPayment.icon, config: selectedPayment.config },
       status: selectedPayment.id === 'cash' ? 'pending_delivery' : 'pending_payment',
+      store: storeName,
       createdAt: new Date().toISOString(),
     }
-    const orders = JSON.parse(localStorage.getItem('shopyfi_orders') || '[]')
-    orders.push(order)
-    localStorage.setItem('shopyfi_orders', JSON.stringify(orders))
 
-    setTimeout(() => {
+    saveOrderToCloud(order).then(() => {
       clearCart()
       setStep('done')
-    }, 1500)
+    })
   }
 
   const handleClose = () => {
