@@ -132,29 +132,38 @@ export default function StoreFront() {
 
   const renderPromotions = () => promotions.length > 0 ? (
     <section key="promotions" className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
-      <div className={`grid grid-cols-1 ${promotions.length > 1 ? 'sm:grid-cols-2' : ''} gap-4`}>
+      <div className="space-y-6">
         {promotions.map(promo => (
-          <Link key={promo.id} to="/tienda/catalogo" className="block relative rounded-2xl overflow-hidden h-48 sm:h-64 group">
-            {promo.image ? (
-              <>
+          <div key={promo.id} className="rounded-2xl overflow-hidden border border-gray-100 shadow-sm">
+            {promo.image && (
+              <Link to="/tienda/catalogo" className="block relative h-48 sm:h-64 group">
                 <img src={promo.image} alt={promo.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
                 <div className="absolute inset-0 flex items-end p-5">
                   <div className="text-white">
-                    <h3 className="text-lg font-bold">{promo.name}</h3>
-                    {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
+                    <h3 className="text-xl font-bold">{promo.name}</h3>
                   </div>
                 </div>
-              </>
-            ) : (
-              <div className="w-full h-full flex items-end p-5 rounded-2xl" style={{ backgroundColor: primaryColor }}>
-                <div className="text-white">
-                  <h3 className="text-lg font-bold">{promo.name}</h3>
-                  {promo.description && <p className="text-white/80 text-xs mt-1">{promo.description}</p>}
-                </div>
+              </Link>
+            )}
+            {!promo.image && (
+              <div className="p-5 rounded-t-2xl" style={{ backgroundColor: primaryColor }}>
+                <h3 className="text-xl font-bold text-white">{promo.name}</h3>
               </div>
             )}
-          </Link>
+            {(promo.description || (promo.images && promo.images.length > 0)) && (
+              <div className="bg-white p-5">
+                {promo.description && <p className="text-sm text-gray-700 mb-3 whitespace-pre-wrap">{promo.description}</p>}
+                {promo.images && promo.images.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {promo.images.map((img, i) => (
+                      <img key={i} src={img} alt="" className="w-full h-40 object-cover rounded-xl" />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         ))}
       </div>
     </section>

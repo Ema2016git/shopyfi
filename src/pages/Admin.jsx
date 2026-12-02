@@ -172,7 +172,7 @@ export default function Admin() {
   // Marketing campaigns
   const [campaigns, setCampaigns] = useState(() => branchGet('campaigns', []))
   const [showCampaignForm, setShowCampaignForm] = useState(false)
-  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '' })
+  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '', images: [] })
   const [marketingTab, setMarketingTab] = useState('promos')
   const [subscribers, setSubscribers] = useState(() => branchGet('subscribers', []))
   const [emailjsKeys, setEmailjsKeys] = useState(() => {
@@ -420,12 +420,12 @@ export default function Admin() {
 
   const handleSaveCampaign = () => {
     if (!campaignForm.name) return
-    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, status: campaignForm.status, createdAt: new Date().toISOString() }
+    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, images: campaignForm.images || [], status: campaignForm.status, createdAt: new Date().toISOString() }
     const updated = [...campaigns, newCampaign]
     setCampaigns(updated)
     branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
-    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '' })
+    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '', images: [] })
     setShowCampaignForm(false)
     cloudSync()
     alert('✅ Promoción creada')
@@ -2025,11 +2025,36 @@ export default function Admin() {
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
                       <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu promoción..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
                     </div>
-                    <ImageUploader
-                      label="Imagen de la promoción"
-                      value={campaignForm.image}
-                      onChange={url => setCampaignForm({...campaignForm, image: url})}
-                    />
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Portada</label>
+                      <ImageUploader
+                        label="Imagen principal"
+                        value={campaignForm.image}
+                        onChange={url => setCampaignForm({...campaignForm, image: url})}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Imágenes adicionales</label>
+                      {campaignForm.images.length > 0 && (
+                        <div className="grid grid-cols-3 gap-2 mb-3">
+                          {campaignForm.images.map((img, idx) => (
+                            <div key={idx} className="relative group">
+                              <img src={img} alt="" className="w-full h-24 object-cover rounded-lg" />
+                              <button
+                                onClick={() => setCampaignForm({...campaignForm, images: campaignForm.images.filter((_, i) => i !== idx)})}
+                                className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                              >×</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <ImageUploader
+                        label="Agregar imagen"
+                        value=""
+                        onChange={url => { if (url) setCampaignForm({...campaignForm, images: [...campaignForm.images, url]}) }}
+                      />
+                      <p className="text-[10px] text-gray-400 mt-1">Agrega fotos de productos, flyers, etc. Se muestran en la tienda.</p>
+                    </div>
                     <div className="flex justify-end gap-2 pt-2">
                       <button onClick={() => setShowCampaignForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
                       <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear promoción</button>
@@ -2076,18 +2101,27 @@ export default function Admin() {
                                   <img src={c.image} alt={c.name} className="w-full h-full object-cover" />
                                 </div>
                               )}
-                              <div className="p-4 flex items-center justify-between">
-                                <div>
-                                  <p className="text-sm font-medium text-gray-900">{c.name}</p>
-                                  <div className="flex items-center gap-2 mt-1">
-                                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                                      {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
-                                    </span>
-                                    <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+                              <div className="p-4">
+                                <div className="flex items-center justify-between">
+                                  <div>
+                                    <p className="text-sm font-medium text-gray-900">{c.name}</p>
+                                    <div className="flex items-center gap-2 mt-1">
+                                      <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                                        {c.type === 'social' ? '📱 Redes sociales' : c.type === 'email' ? '📧 Email' : c.type === 'ads' ? '📢 Anuncios' : '🔍 SEO'}
+                                      </span>
+                                      <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Activa</span>
+                                    </div>
+                                    {c.description && <p className="text-xs text-gray-500 mt-2">{c.description}</p>}
                                   </div>
-                                  {c.description && <p className="text-xs text-gray-400 mt-1 max-w-md truncate">{c.description}</p>}
+                                  <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"><Trash2 size={14} /></button>
                                 </div>
-                                <button onClick={() => handleDeleteCampaign(c.id)} className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"><Trash2 size={14} /></button>
+                                {c.images && c.images.length > 0 && (
+                                  <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
+                                    {c.images.map((img, i) => (
+                                      <img key={i} src={img} alt="" className="h-16 w-16 rounded-lg object-cover flex-shrink-0" />
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           ))}
