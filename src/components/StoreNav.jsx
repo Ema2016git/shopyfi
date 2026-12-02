@@ -14,13 +14,23 @@ export default function StoreNav() {
   const navigate = useNavigate()
 
   const [storeName, setStoreName] = useState(() => localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
-  const [themeData, setThemeData] = useState(() => { try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}') } catch { return {} } })
+  const [themeData, setThemeData] = useState(() => {
+    try {
+      const bid = localStorage.getItem('shopyfi_active_branch')
+      if (bid) { const d = localStorage.getItem(`shopyfi_b_${bid}_theme`); if (d) return JSON.parse(d) }
+      return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}')
+    } catch { return {} }
+  })
 
   useEffect(() => {
     loadPublicStore().then(ok => {
       if (ok) {
         setStoreName(localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
-        try { setThemeData(JSON.parse(localStorage.getItem('shopyfi_theme') || '{}')) } catch {}
+        try {
+          const bid = localStorage.getItem('shopyfi_active_branch')
+          if (bid) { const d = localStorage.getItem(`shopyfi_b_${bid}_theme`); if (d) { setThemeData(JSON.parse(d)); return } }
+          setThemeData(JSON.parse(localStorage.getItem('shopyfi_theme') || '{}'))
+        } catch {}
       }
     })
   }, [])

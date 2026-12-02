@@ -41,6 +41,14 @@ function getDownloads() {
   } catch { return [] }
 }
 
+function renderMarkdown(text) {
+  if (!text) return ''
+  return text
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/\n/g, '<br/>')
+}
+
 export default function StoreFront() {
   const hasLocal = !!localStorage.getItem('shopyfi_admin_products')
   const [ready, setReady] = useState(hasLocal)
@@ -82,9 +90,26 @@ export default function StoreFront() {
   const bannerImage = t.bannerImage || ''
   const hasBanner = bannerTitle && bannerImage
 
-  // Builder sections
+  // Builder sections — try branch-specific first
   let sections = null
-  try { sections = JSON.parse(localStorage.getItem('shopyfi_sections')) } catch {}
+  try {
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bData = localStorage.getItem(`shopyfi_b_${bid}_sections`)
+      if (bData) sections = JSON.parse(bData)
+    }
+    if (!sections) sections = JSON.parse(localStorage.getItem('shopyfi_sections'))
+  } catch {}
+  // Remove duplicate section types (e.g. products appearing twice)
+  if (sections && Array.isArray(sections) && sections.length > 0) {
+    const seen = new Set()
+    sections = sections.filter(s => {
+      const key = s.type || s.id
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
 
   const renderHero = () => (
     <section key="hero" className="relative h-[70vh] min-h-[500px] overflow-hidden">
@@ -164,7 +189,7 @@ export default function StoreFront() {
             )}
             {(promo.description || (promo.images && promo.images.length > 0)) && (
               <div className="bg-white p-5">
-                {promo.description && <p className="text-sm text-gray-700 mb-3 whitespace-pre-wrap">{promo.description}</p>}
+                {promo.description && <div className="text-sm text-gray-700 mb-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(promo.description) }} />}
                 {promo.images && promo.images.length > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {promo.images.map((img, i) => (

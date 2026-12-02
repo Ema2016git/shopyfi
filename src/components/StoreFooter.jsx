@@ -1,8 +1,17 @@
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Instagram, Facebook, Twitter } from 'lucide-react'
 
 export default function StoreFooter() {
-  const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
+  const [storeName, setStoreName] = useState(() => localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const name = localStorage.getItem('shopyfi_store_name')
+      if (name && name !== storeName) setStoreName(name)
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [storeName])
 
   return (
     <footer className="bg-gray-900 text-white">
@@ -10,7 +19,7 @@ export default function StoreFooter() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
           <div className="col-span-2 md:col-span-1">
             <p className="text-lg font-bold tracking-tight mb-3 uppercase">{storeName}</p>
-            <p className="text-sm text-gray-400 leading-relaxed">Tu tienda de estilo. Ropa, accesorios y más para tu día a día.</p>
+            <p className="text-sm text-gray-400 leading-relaxed">Tejidos con amor, detalles únicos.</p>
             <div className="flex gap-3 mt-4">
               {[Instagram, Facebook, Twitter].map((Icon, i) => (
                 <span key={i} className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center">
