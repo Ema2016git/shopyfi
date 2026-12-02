@@ -42,6 +42,27 @@ export async function uploadImage(file) {
   return data.publicUrl
 }
 
+export async function uploadFile(file) {
+  if (!isSupabaseReady()) return null
+
+  await ensureBucket()
+
+  const ext = file.name.split('.').pop() || 'bin'
+  const name = `files/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+
+  const { error } = await supabase.storage
+    .from(BUCKET)
+    .upload(name, file, { contentType: file.type, upsert: true })
+
+  if (error) {
+    console.warn('File upload failed:', error.message)
+    return null
+  }
+
+  const { data } = supabase.storage.from(BUCKET).getPublicUrl(name)
+  return data.publicUrl
+}
+
 function fileToBase64(file) {
   return new Promise((resolve) => {
     const reader = new FileReader()

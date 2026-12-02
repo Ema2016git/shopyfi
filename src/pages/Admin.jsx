@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import StoreBuilder from '../components/StoreBuilder'
 import ImageUploader from '../components/ImageUploader'
+import { uploadFile } from '../lib/upload'
 import {
   getBranches, saveBranches, getActiveBranchId, setActiveBranchId,
   getActiveBranch, createBranch, updateBranch, deleteBranch,
@@ -180,6 +181,19 @@ export default function Admin() {
   const [emailDraft, setEmailDraft] = useState({ subject: '', message: '', image: '' })
   const [sendingEmails, setSendingEmails] = useState(false)
   const [emailsSent, setEmailsSent] = useState(false)
+  // Downloads / PDFs
+  const [downloads, setDownloads] = useState(() => branchGet('downloads', []))
+  const [uploadingPdf, setUploadingPdf] = useState(false)
+  const [dragOverPdf, setDragOverPdf] = useState(false)
+
+  // Email counter (200/month free plan)
+  const [emailCount, setEmailCount] = useState(() => {
+    try {
+      const ec = JSON.parse(localStorage.getItem('shopyfi_email_count') || '{}')
+      const thisMonth = new Date().toISOString().slice(0, 7)
+      return ec.month === thisMonth ? ec.count : 0
+    } catch { return 0 }
+  })
   const [qrCopied, setQrCopied] = useState(false)
 
   const cloudSync = useCallback(() => { syncToCloud().catch(() => {}) }, [])
@@ -372,8 +386,52 @@ export default function Admin() {
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
   }
 
+  const handleUploadPdf = async (file) => {
+    if (!file || !file.name.toLowerCase().endsWith('.pdf')) {
+      alert('Solo se aceptan archivos PDF')
+      return
+    }
+    setUploadingPdf(true)
+    const url = await uploadFile(file)
+    if (url) {
+      const newDownload = {
+        id: Date.now().toString(),
+        name: file.name.replace('.pdf', '').replace('.PDF', ''),
+        fileName: file.name,
+        url,
+        size: (file.size / 1024).toFixed(0) + ' KB',
+        uploadedAt: new Date().toISOString(),
+      }
+      const updated = [...downloads, newDownload]
+      setDownloads(updated)
+      branchSet('downloads', updated)
+      cloudSync()
+    } else {
+      alert('Error al subir el PDF. Verifica que Supabase Storage esté configurado.')
+    }
+    setUploadingPdf(false)
+  }
+
+  const handleDeleteDownload = (id) => {
+    const updated = downloads.filter(d => d.id !== id)
+    setDownloads(updated)
+    branchSet('downloads', updated)
+    cloudSync()
+  }
+
+  const updateEmailCount = (sentCount) => {
+    const thisMonth = new Date().toISOString().slice(0, 7)
+    const newCount = emailCount + sentCount
+    setEmailCount(newCount)
+    localStorage.setItem('shopyfi_email_count', JSON.stringify({ month: thisMonth, count: newCount }))
+  }
+
   const handleSendEmails = async () => {
     if (!emailjsKeys.publicKey || subscribers.length === 0) return
+    if (emailCount + subscribers.length > 200) {
+      alert(`⚠️ Solo te quedan ${200 - emailCount} emails este mes. Tienes ${subscribers.length} suscriptores.`)
+      return
+    }
     setSendingEmails(true)
     let sent = 0
     let errors = []
@@ -406,6 +464,7 @@ export default function Admin() {
       }
     }
     if (sent > 0) {
+      updateEmailCount(sent)
       setEmailsSent(true)
       setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '', image: '' }) }, 3000)
       if (errors.length > 0) alert(`✅ ${sent} enviados, ❌ ${errors.length} fallaron.`)
@@ -1847,7 +1906,12 @@ export default function Admin() {
                             />
                           </div>
                           <div className="flex items-center justify-between">
-                            <p className="text-xs text-gray-500">Se enviará a <strong>{subscribers.length}</strong> suscriptores</p>
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <p className="text-xs text-gray-500">Se enviará a <strong>{subscribers.length}</strong> suscriptores</p>
+                              <div className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${emailCount >= 180 ? 'bg-red-100 text-red-600' : emailCount >= 100 ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
+                                📧 {200 - emailCount} de 200 restantes este mes
+                              </div>
+                            </div>
                             <div className="flex gap-2">
                               <button
                                 onClick={() => {
@@ -1904,6 +1968,75 @@ export default function Admin() {
                     <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{item.count}</span>
                   </div>
                 ))}
+              </div>
+
+              {/* PDFs / Archivos descargables */}
+              <div className="mt-6">
+                <h2 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                  📄 Archivos descargables
+                  <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-normal">{downloads.length} archivo{downloads.length !== 1 ? 's' : ''}</span>
+                </h2>
+                <p className="text-xs text-gray-500 mb-3">Sube PDFs (catálogos, guías, menús) que tus clientes podrán descargar desde la tienda.</p>
+
+                {/* Drop zone */}
+                <div
+                  onDragOver={e => { e.preventDefault(); setDragOverPdf(true) }}
+                  onDragLeave={() => setDragOverPdf(false)}
+                  onDrop={e => {
+                    e.preventDefault()
+                    setDragOverPdf(false)
+                    const file = e.dataTransfer.files[0]
+                    if (file) handleUploadPdf(file)
+                  }}
+                  onClick={() => {
+                    const input = document.createElement('input')
+                    input.type = 'file'
+                    input.accept = '.pdf'
+                    input.onchange = e => { if (e.target.files[0]) handleUploadPdf(e.target.files[0]) }
+                    input.click()
+                  }}
+                  className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
+                    dragOverPdf
+                      ? 'border-shopify-green bg-green-50'
+                      : 'border-gray-200 hover:border-gray-300 bg-white'
+                  }`}
+                >
+                  {uploadingPdf ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <svg className="animate-spin h-5 w-5 text-shopify-green" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" /></svg>
+                      <span className="text-sm text-gray-600">Subiendo PDF...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="text-3xl mb-2">📄</div>
+                      <p className="text-sm font-medium text-gray-700">Arrastra un PDF aquí o haz clic para seleccionar</p>
+                      <p className="text-xs text-gray-400 mt-1">Catálogos, guías de cuidado, lista de precios, etc.</p>
+                    </>
+                  )}
+                </div>
+
+                {/* PDF list */}
+                {downloads.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    {downloads.map(d => (
+                      <div key={d.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-3 flex items-center gap-3">
+                        <div className="w-10 h-10 bg-red-50 rounded-lg flex items-center justify-center flex-shrink-0">
+                          <span className="text-lg">📕</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-900 truncate">{d.name}</p>
+                          <p className="text-[10px] text-gray-400">{d.size} • {new Date(d.uploadedAt).toLocaleDateString()}</p>
+                        </div>
+                        <a href={d.url} target="_blank" rel="noreferrer" className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg transition-colors flex-shrink-0">
+                          👁️ Ver
+                        </a>
+                        <button onClick={() => handleDeleteDownload(d.id)} className="text-gray-300 hover:text-red-500 transition-colors flex-shrink-0">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

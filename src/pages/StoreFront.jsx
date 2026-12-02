@@ -17,6 +17,19 @@ function getPromotions() {
   } catch { return [] }
 }
 
+function getDownloads() {
+  try {
+    // Try active branch first, then legacy
+    const branches = JSON.parse(localStorage.getItem('shopyfi_branches') || '[]')
+    const activeBranch = localStorage.getItem('shopyfi_active_branch')
+    if (activeBranch) {
+      const data = localStorage.getItem(`shopyfi_b_${activeBranch}_downloads`)
+      if (data) return JSON.parse(data)
+    }
+    return []
+  } catch { return [] }
+}
+
 export default function StoreFront() {
   const hasLocal = !!localStorage.getItem('shopyfi_admin_products')
   const [ready, setReady] = useState(hasLocal)
@@ -235,6 +248,37 @@ export default function StoreFront() {
     </section>
   )
 
+  const dlFiles = getDownloads()
+
+  const renderDownloads = () => dlFiles.length === 0 ? null : (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+      <h3 className="text-2xl font-bold text-gray-900 mb-2 text-center">📄 Descargas</h3>
+      <p className="text-gray-500 text-sm mb-6 text-center">Catálogos, guías y más para descargar.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-3xl mx-auto">
+        {dlFiles.map(d => (
+          <a
+            key={d.id}
+            href={d.url}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-3 bg-white border border-gray-200 rounded-xl p-4 hover:shadow-md hover:border-gray-300 transition-all group"
+          >
+            <div className="w-12 h-12 bg-red-50 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:bg-red-100 transition-colors">
+              <span className="text-2xl">📕</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-gray-900 truncate">{d.name}</p>
+              <p className="text-xs text-gray-400">{d.size} • PDF</p>
+            </div>
+            <span className="text-xs font-medium px-3 py-1.5 rounded-lg text-white flex-shrink-0" style={{ backgroundColor: primaryColor }}>
+              Descargar
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  )
+
   const renderTestimonials = (cfg) => {
     const items = (cfg?.items || 'María|Excelente calidad|5\nCarlos|Me encantó|5').split('\n').map(line => {
       const [name, text, stars] = line.split('|')
@@ -289,6 +333,8 @@ export default function StoreFront() {
           {renderPromotions()}
           {renderProducts()}
           {hasBanner && renderBanner()}
+          {renderDownloads()}
+          {renderNewsletter()}
         </>
       ) : (
         <section className="max-w-2xl mx-auto px-4 py-20 text-center">
