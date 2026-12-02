@@ -34,15 +34,27 @@ export default function Checkout() {
 
     // Load active payment methods
     try {
-      const allMethods = JSON.parse(localStorage.getItem('shopyfi_payments') || '[]')
+      let allMethods = JSON.parse(localStorage.getItem('shopyfi_payments') || '[]')
+      if (allMethods.length === 0) {
+        const branchId = localStorage.getItem('shopyfi_active_branch')
+        if (branchId) {
+          allMethods = JSON.parse(localStorage.getItem(`shopyfi_b_${branchId}_payments`) || '[]')
+        }
+      }
       const active = allMethods.filter(m => m.active)
       setPaymentMethods(active)
       if (active.length === 1) setSelectedPayment(active[0].id)
     } catch {}
 
-    // Load shipping rates
+    // Load shipping rates (try global key first, then branch key)
     try {
-      const rates = JSON.parse(localStorage.getItem('shopyfi_shipping') || '[]')
+      let rates = JSON.parse(localStorage.getItem('shopyfi_shipping') || '[]')
+      if (rates.length === 0) {
+        const branchId = localStorage.getItem('shopyfi_active_branch')
+        if (branchId) {
+          rates = JSON.parse(localStorage.getItem(`shopyfi_b_${branchId}_shipping`) || '[]')
+        }
+      }
       setShippingRates(rates)
       if (rates.length > 0) setSelectedShipping(rates[0].id)
     } catch {}

@@ -334,6 +334,7 @@ export default function Admin() {
     const updated = [...shippingRates, newRate]
     setShippingRates(updated)
     branchSet('shipping', updated)
+    localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
     setShippingForm({ name: '', time: '', price: '' })
     setShowShippingForm(false)
     setShippingSaved(true)
@@ -344,6 +345,7 @@ export default function Admin() {
     const updated = shippingRates.filter(r => r.id !== id)
     setShippingRates(updated)
     branchSet('shipping', updated)
+    localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
   }
 
   const handleToggleDelivery = (key) => {
@@ -631,7 +633,9 @@ export default function Admin() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-1.5 py-1">
-          {NAV_ITEMS.map(({ icon: Icon, label, id, badge }) => (
+          {NAV_ITEMS.map(({ icon: Icon, label, id, badge }) => {
+            const pendingOrders = id === 'orders' ? (() => { try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]').filter(o => o.status === 'pending_payment' || o.status === 'pending').length } catch { return 0 } })() : 0
+            return (
             <button
               key={id}
               onClick={() => { setActiveNav(id); setSettingsView(null); setShowProductForm(false) }}
@@ -641,11 +645,15 @@ export default function Admin() {
             >
               <Icon size={16} strokeWidth={1.8} />
               <span className="flex-1 text-left">{label}</span>
+              {id === 'orders' && pendingOrders > 0 && (
+                <span className="bg-amber-500 text-[10px] px-1.5 py-[1px] rounded-full text-white font-bold">{pendingOrders}</span>
+              )}
               {badge !== undefined && (
                 <span className="bg-[#3a3a4e] text-[10px] px-1.5 py-[1px] rounded-full text-[#8c8c9a]">{badge}</span>
               )}
             </button>
-          ))}
+            )
+          })}
 
           <div className="mt-3 mb-1">
             <button
@@ -1093,10 +1101,38 @@ export default function Admin() {
 
           {/* ===== ORDERS ===== */}
           {activeNav === 'orders' && (() => {
-            const orders = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]').reverse() } catch { return [] } })()
+            const orders = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]') } catch { return [] } })()
+            const updateOrderStatus = (orderId, newStatus) => {
+              const updated = orders.map(o => o.id === orderId ? { ...o, status: newStatus } : o)
+              localStorage.setItem('shopyfi_orders', JSON.stringify(updated))
+              cloudSync()
+              window.dispatchEvent(new Event('storage'))
+              setActiveNav('home')
+              setTimeout(() => setActiveNav('orders'), 10)
+            }
+            const deleteOrder = (orderId) => {
+              if (!confirm('¿Eliminar este pedido?')) return
+              const updated = orders.filter(o => o.id !== orderId)
+              localStorage.setItem('shopyfi_orders', JSON.stringify(updated))
+              cloudSync()
+              setActiveNav('home')
+              setTimeout(() => setActiveNav('orders'), 10)
+            }
+            const pendingCount = orders.filter(o => o.status === 'pending_payment' || o.status === 'pending').length
+            const getPaymentLabel = (pm) => {
+              if (!pm) return '💳 No especificado'
+              if (typeof pm === 'string') return pm === 'transfer' ? '🏦 Transferencia' : pm === 'cash' ? '💵 Efectivo' : pm === 'paypal' ? '💳 PayPal' : `💳 ${pm}`
+              return `${pm.icon || '💳'} ${pm.name || 'Pago'}`
+            }
+            const getDate = (o) => {
+              try { return new Date(o.createdAt || o.date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) } catch { return '' }
+            }
             return (
             <div className="max-w-[800px]">
-              <h1 className="text-xl font-semibold text-gray-900 mb-4">Pedidos <span className="text-sm font-normal text-gray-400">({orders.length})</span></h1>
+              <div className="flex items-center justify-between mb-4">
+                <h1 className="text-xl font-semibold text-gray-900">Pedidos <span className="text-sm font-normal text-gray-400">({orders.length})</span></h1>
+                {pendingCount > 0 && <span className="text-xs bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full font-medium">{pendingCount} pendiente{pendingCount > 1 ? 's' : ''}</span>}
+              </div>
               {orders.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
                   <ShoppingCart size={32} className="text-gray-300 mx-auto mb-3" />
@@ -1105,39 +1141,79 @@ export default function Admin() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {orders.map(o => (
+                  {orders.map(o => {
+                    const st = o.status || 'pending'
+                    return (
                     <div key={o.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4">
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-mono font-bold text-gray-900">{o.id}</span>
                           <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                            o.status === 'pending_payment' ? 'bg-amber-100 text-amber-700' :
-                            o.status === 'pending_delivery' ? 'bg-blue-100 text-blue-700' :
-                            o.status === 'completed' ? 'bg-green-100 text-green-700' :
+                            st === 'pending_payment' || st === 'pending' ? 'bg-amber-100 text-amber-700' :
+                            st === 'confirmed' || st === 'pending_delivery' ? 'bg-blue-100 text-blue-700' :
+                            st === 'shipped' ? 'bg-purple-100 text-purple-700' :
+                            st === 'completed' ? 'bg-green-100 text-green-700' :
+                            st === 'cancelled' ? 'bg-red-100 text-red-700' :
                             'bg-gray-100 text-gray-600'
                           }`}>
-                            {o.status === 'pending_payment' ? '⏳ Pago pendiente' :
-                             o.status === 'pending_delivery' ? '📦 Por entregar' :
-                             o.status === 'completed' ? '✅ Completado' : o.status}
+                            {st === 'pending_payment' || st === 'pending' ? '⏳ Pago pendiente' :
+                             st === 'confirmed' || st === 'pending_delivery' ? '✅ Pagado' :
+                             st === 'shipped' ? '🚚 Enviado' :
+                             st === 'completed' ? '✅ Completado' :
+                             st === 'cancelled' ? '❌ Cancelado' : st}
                           </span>
                         </div>
-                        <span className="text-xs text-gray-400">{new Date(o.createdAt).toLocaleDateString()}</span>
+                        <span className="text-xs text-gray-400">{getDate(o)}</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="text-sm text-gray-700">👤 {o.customer.name} — {o.customer.email}</p>
-                          {o.customer.phone && <p className="text-xs text-gray-400">📱 {o.customer.phone}</p>}
-                          <p className="text-xs text-gray-400 mt-1">{o.paymentMethod.icon} {o.paymentMethod.name}</p>
+                          <p className="text-sm text-gray-700">👤 {o.customer?.name || o.customer?.firstName || 'Cliente'} — {o.customer?.email || ''}</p>
+                          {(o.customer?.phone) && <p className="text-xs text-gray-400">📱 {o.customer.phone}</p>}
+                          {(o.customer?.address) && <p className="text-xs text-gray-400">📍 {o.customer.address}{o.customer.city ? `, ${o.customer.city}` : ''}</p>}
+                          <p className="text-xs text-gray-400 mt-1">{getPaymentLabel(o.paymentMethod)}</p>
                         </div>
-                        <p className="text-lg font-bold text-gray-900">${o.total.toLocaleString()}</p>
+                        <p className="text-lg font-bold text-gray-900">${(o.total || 0).toLocaleString()}</p>
                       </div>
                       <div className="mt-2 pt-2 border-t border-gray-50">
-                        {o.items.map((it, j) => (
-                          <p key={j} className="text-xs text-gray-500">{it.name} × {it.qty} — ${(it.price * it.qty).toLocaleString()}</p>
+                        {(o.items || []).map((it, j) => (
+                          <p key={j} className="text-xs text-gray-500">
+                            {it.name} × {it.qty} — ${(it.price * it.qty).toLocaleString()}
+                            {it.customText && <span className="text-purple-500 ml-1">✏️ {it.customText}</span>}
+                          </p>
                         ))}
+                        {o.customer?.notes && <p className="text-xs text-blue-500 mt-1">📝 {o.customer.notes}</p>}
+                      </div>
+                      {/* Action buttons */}
+                      <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap gap-2">
+                        {(st === 'pending_payment' || st === 'pending') && (
+                          <>
+                            <button onClick={() => updateOrderStatus(o.id, 'confirmed')} className="text-xs bg-green-50 text-green-700 border border-green-200 px-3 py-1.5 rounded-lg hover:bg-green-100 transition-colors font-medium">
+                              ✅ Marcar como pagado
+                            </button>
+                            <button onClick={() => updateOrderStatus(o.id, 'cancelled')} className="text-xs bg-red-50 text-red-600 border border-red-200 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors font-medium">
+                              ❌ Cancelar
+                            </button>
+                          </>
+                        )}
+                        {(st === 'confirmed' || st === 'pending_delivery') && (
+                          <button onClick={() => updateOrderStatus(o.id, 'shipped')} className="text-xs bg-purple-50 text-purple-700 border border-purple-200 px-3 py-1.5 rounded-lg hover:bg-purple-100 transition-colors font-medium">
+                            🚚 Marcar como enviado
+                          </button>
+                        )}
+                        {st === 'shipped' && (
+                          <button onClick={() => updateOrderStatus(o.id, 'completed')} className="text-xs bg-green-50 text-green-700 border border-green-200 px-3 py-1.5 rounded-lg hover:bg-green-100 transition-colors font-medium">
+                            ✅ Marcar como entregado
+                          </button>
+                        )}
+                        {st !== 'cancelled' && st !== 'completed' && (
+                          <button onClick={() => deleteOrder(o.id)} className="text-xs text-gray-400 hover:text-red-500 px-2 py-1.5 transition-colors ml-auto">
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>

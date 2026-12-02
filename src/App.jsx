@@ -49,6 +49,9 @@ export default function App() {
           {/* Admin */}
           <Route path="/admin" element={<AdminGate />} />
 
+          {/* Checkout (sin nav/footer) */}
+          <Route path="/checkout" element={<Checkout />} />
+
           {/* Store (tienda creada) */}
           <Route path="/tienda/*" element={
             <div className="min-h-screen bg-white">
