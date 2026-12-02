@@ -1,5 +1,5 @@
 import { supabase, isSupabaseReady } from './supabase'
-import { getBranches, BRANCH_KEYS, SHARED_KEYS } from './branches'
+import { getBranches, BRANCH_KEYS } from './branches'
 
 const STORE_KEYS = [
   'shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products',
@@ -13,8 +13,52 @@ function getStoreId() {
   return localStorage.getItem('shopyfi_admin_pin') || null
 }
 
+// Track whether admin has pulled from cloud this session
+let adminSynced = false
+
+/**
+ * Pull latest data from cloud BEFORE allowing any push.
+ * Call this when admin opens. Returns true if data was loaded.
+ */
+export async function pullFromCloud() {
+  if (!isSupabaseReady()) return false
+  const storeId = getStoreId()
+  if (!storeId) return false
+
+  try {
+    const { data: row, error } = await supabase
+      .from('stores')
+      .select('data, updated_at')
+      .eq('id', storeId)
+      .single()
+
+    if (error || !row) { adminSynced = true; return false }
+
+    const serverTime = row.updated_at
+    const localTime = localStorage.getItem('shopyfi_cloud_time') || ''
+
+    // Server has newer data → update localStorage
+    if (serverTime > localTime) {
+      const parsed = JSON.parse(row.data)
+      Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
+      localStorage.setItem('shopyfi_cloud_time', serverTime)
+    }
+
+    adminSynced = true
+    return true
+  } catch {
+    adminSynced = true
+    return false
+  }
+}
+
+/**
+ * Push local data to cloud. Only works AFTER pullFromCloud was called this session.
+ * This prevents old data from overwriting new data.
+ */
 export async function syncToCloud() {
   if (!isSupabaseReady()) return
+  if (!adminSynced) return // Don't push until we've pulled first
   const storeId = getStoreId()
   if (!storeId) return
 
@@ -24,7 +68,6 @@ export async function syncToCloud() {
     if (v) payload[k] = v
   })
 
-  // Also sync all branch-specific data
   const branches = getBranches()
   branches.forEach(b => {
     BRANCH_KEYS.forEach(baseName => {
@@ -34,33 +77,20 @@ export async function syncToCloud() {
     })
   })
 
+  const now = new Date().toISOString()
   const { error } = await supabase
     .from('stores')
-    .upsert({ id: storeId, data: JSON.stringify(payload), updated_at: new Date().toISOString() })
+    .upsert({ id: storeId, data: JSON.stringify(payload), updated_at: now })
 
-  if (error) console.warn('Sync to cloud failed:', error.message)
+  if (!error) {
+    localStorage.setItem('shopyfi_cloud_time', now)
+  } else {
+    console.warn('Sync to cloud failed:', error.message)
+  }
 }
 
 export async function syncFromCloud() {
-  if (!isSupabaseReady()) return false
-  const storeId = getStoreId()
-  if (!storeId) return false
-
-  const { data: row, error } = await supabase
-    .from('stores')
-    .select('data')
-    .eq('id', storeId)
-    .single()
-
-  if (error || !row) return false
-
-  try {
-    const parsed = JSON.parse(row.data)
-    Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
-    return true
-  } catch {
-    return false
-  }
+  return pullFromCloud()
 }
 
 export async function loadStoreByPin(pin) {
@@ -68,7 +98,7 @@ export async function loadStoreByPin(pin) {
 
   const { data: row, error } = await supabase
     .from('stores')
-    .select('data')
+    .select('data, updated_at')
     .eq('id', pin)
     .single()
 
@@ -77,6 +107,8 @@ export async function loadStoreByPin(pin) {
   try {
     const parsed = JSON.parse(row.data)
     Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
+    localStorage.setItem('shopyfi_cloud_time', row.updated_at)
+    adminSynced = true
     return true
   } catch {
     return false
@@ -91,7 +123,7 @@ const PUBLIC_KEYS = [
 
 /**
  * Load store data for public visitors.
- * ALWAYS fetches fresh data from Supabase so changes appear on all devices.
+ * ALWAYS fetches fresh data from Supabase.
  */
 export async function loadPublicStore() {
   if (!isSupabaseReady()) {
@@ -112,7 +144,6 @@ export async function loadPublicStore() {
     const serverTime = rows[0].updated_at
     const localTime = localStorage.getItem('shopyfi_last_sync') || ''
 
-    // Only update localStorage if server has newer data
     if (serverTime !== localTime) {
       const parsed = JSON.parse(rows[0].data)
       PUBLIC_KEYS.forEach(k => {
