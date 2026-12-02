@@ -177,7 +177,7 @@ export default function Admin() {
   const [emailjsConfigured, setEmailjsConfigured] = useState(() => {
     try { const k = JSON.parse(localStorage.getItem('shopyfi_emailjs') || '{}'); return !!(k.publicKey && k.serviceId && k.templateId) } catch { return false }
   })
-  const [emailDraft, setEmailDraft] = useState({ subject: '', message: '' })
+  const [emailDraft, setEmailDraft] = useState({ subject: '', message: '', image: '' })
   const [sendingEmails, setSendingEmails] = useState(false)
   const [emailsSent, setEmailsSent] = useState(false)
   const [qrCopied, setQrCopied] = useState(false)
@@ -390,6 +390,7 @@ export default function Admin() {
               to_email: sub,
               subject: emailDraft.subject,
               message: emailDraft.message,
+              image_url: emailDraft.image || '',
               store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
             },
           }),
@@ -406,7 +407,7 @@ export default function Admin() {
     }
     if (sent > 0) {
       setEmailsSent(true)
-      setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '' }) }, 3000)
+      setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '', image: '' }) }, 3000)
       if (errors.length > 0) alert(`✅ ${sent} enviados, ❌ ${errors.length} fallaron.`)
     } else {
       alert('❌ No se enviaron emails.\n\n' + errors.join('\n'))
@@ -1836,6 +1837,14 @@ export default function Admin() {
                           <div>
                             <label className="block text-xs font-medium text-gray-600 mb-1">Mensaje</label>
                             <textarea value={emailDraft.message} onChange={e => setEmailDraft({...emailDraft, message: e.target.value})} rows={5} placeholder="Escribe tu mensaje aquí..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Imagen (opcional)</label>
+                            <ImageUploader
+                              value={emailDraft.image}
+                              onChange={url => setEmailDraft({...emailDraft, image: url})}
+                              label="Imagen del correo"
+                            />
                           </div>
                           <div className="flex items-center justify-between">
                             <p className="text-xs text-gray-500">Se enviará a <strong>{subscribers.length}</strong> suscriptores</p>

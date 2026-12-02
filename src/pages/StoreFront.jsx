@@ -18,23 +18,23 @@ function getPromotions() {
 }
 
 export default function StoreFront() {
-  const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
+  const hasLocal = !!localStorage.getItem('shopyfi_admin_products')
+  const [ready, setReady] = useState(hasLocal)
   const [products, setProducts] = useState(() => getProducts())
   const [t, setT] = useState(() => getTheme())
   const [nlEmail, setNlEmail] = useState('')
   const [nlDone, setNlDone] = useState(false)
 
   useEffect(() => {
-    if (!ready) {
-      loadPublicStore().then(ok => {
-        if (ok) {
-          setProducts(getProducts())
-          setT(getTheme())
-        }
-        setReady(true)
-      })
-    }
-  }, [ready])
+    // Always fetch fresh data from cloud, even if we have local data
+    loadPublicStore().then(ok => {
+      if (ok) {
+        setProducts(getProducts())
+        setT(getTheme())
+      }
+      setReady(true)
+    })
+  }, [])
 
   if (!ready) {
     return (
