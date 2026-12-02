@@ -7,12 +7,23 @@ import { loadPublicStore } from '../lib/sync'
 
 function getTheme() {
   try {
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bData = localStorage.getItem(`shopyfi_b_${bid}_theme`)
+      if (bData) return JSON.parse(bData) || {}
+    }
     return JSON.parse(localStorage.getItem('shopyfi_theme') || 'null') || {}
   } catch { return {} }
 }
 
 function getPromotions() {
   try {
+    // Try branch-specific first
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bData = localStorage.getItem(`shopyfi_b_${bid}_campaigns`)
+      if (bData) return JSON.parse(bData).filter(c => c.status === 'active')
+    }
     return JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]').filter(c => c.status === 'active')
   } catch { return [] }
 }
@@ -361,7 +372,14 @@ export default function StoreFront() {
 
   // If builder sections exist, use them. Otherwise fall back to default layout.
   if (sections && Array.isArray(sections) && sections.length > 0) {
-    return <div>{sections.map((sec, i) => <div key={sec.id || i}>{renderSection(sec)}</div>)}</div>
+    const hasPromoSection = sections.some(s => s.type === 'promotions')
+    return (
+      <div>
+        {sections.map((sec, i) => <div key={sec.id || i}>{renderSection(sec)}</div>)}
+        {!hasPromoSection && promotions.length > 0 && renderPromotions()}
+        {renderDownloads()}
+      </div>
+    )
   }
 
   // Default layout (no builder configured)

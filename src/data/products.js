@@ -1,7 +1,14 @@
 // Products come from admin panel (localStorage)
 export function getProducts() {
   try {
-    const raw = JSON.parse(localStorage.getItem('shopyfi_admin_products') || '[]')
+    // Try branch-specific first
+    let raw = []
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bData = localStorage.getItem(`shopyfi_b_${bid}_admin_products`)
+      if (bData) raw = JSON.parse(bData)
+    }
+    if (raw.length === 0) raw = JSON.parse(localStorage.getItem('shopyfi_admin_products') || '[]')
     return raw.map(p => ({
       id: p.id,
       name: p.name,
