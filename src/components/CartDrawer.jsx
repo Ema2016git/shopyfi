@@ -1,123 +1,316 @@
 import { useState } from 'react'
-import { X, Minus, Plus, ShoppingBag, Check, Lock } from 'lucide-react'
+import { X, Minus, Plus, ShoppingBag, Check, Lock, ArrowLeft, Copy } from 'lucide-react'
 import { useCart } from '../context/CartContext'
+
+function getPaymentMethods() {
+  try {
+    return JSON.parse(localStorage.getItem('shopyfi_payments') || '[]').filter(p => p.active)
+  } catch { return [] }
+}
 
 export default function CartDrawer() {
   const { items, removeItem, updateQty, total, isOpen, setIsOpen, clearCart } = useCart()
-  const [checkingOut, setCheckingOut] = useState(false)
-  const [orderDone, setOrderDone] = useState(false)
+  const [step, setStep] = useState('cart') // cart | checkout | processing | done
+  const [selectedPayment, setSelectedPayment] = useState(null)
+  const [customerInfo, setCustomerInfo] = useState({ name: '', email: '', phone: '', address: '' })
+  const [copied, setCopied] = useState(false)
 
-  const handleCheckout = () => {
-    setCheckingOut(true)
-    setTimeout(() => {
-      setCheckingOut(false)
-      setOrderDone(true)
-      clearCart()
-    }, 2000)
+  const payments = getPaymentMethods()
+  const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
+
+  const handleStartCheckout = () => {
+    if (payments.length === 0) {
+      alert('La tienda aún no tiene métodos de pago configurados.')
+      return
+    }
+    setStep('checkout')
   }
 
-  const handleCloseOrder = () => {
-    setOrderDone(false)
+  const handleConfirmOrder = () => {
+    if (!customerInfo.name || !customerInfo.email) return
+    if (!selectedPayment) return
+
+    setStep('processing')
+
+    // Save order to localStorage
+    const order = {
+      id: 'ORD-' + Date.now().toString(36).toUpperCase(),
+      items: items.map(i => ({ name: i.product.name, qty: i.qty, price: i.product.price, size: i.size, color: i.color, customText: i.customText })),
+      total,
+      customer: customerInfo,
+      paymentMethod: selectedPayment,
+      status: selectedPayment.id === 'cash' ? 'pending_delivery' : 'pending_payment',
+      createdAt: new Date().toISOString(),
+    }
+    const orders = JSON.parse(localStorage.getItem('shopyfi_orders') || '[]')
+    orders.push(order)
+    localStorage.setItem('shopyfi_orders', JSON.stringify(orders))
+
+    setTimeout(() => {
+      clearCart()
+      setStep('done')
+    }, 1500)
+  }
+
+  const handleClose = () => {
+    setStep('cart')
+    setSelectedPayment(null)
+    setCustomerInfo({ name: '', email: '', phone: '', address: '' })
     setIsOpen(false)
+  }
+
+  const copyToClipboard = (text) => {
+    navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   if (!isOpen) return null
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/40 z-50" onClick={() => !checkingOut && setIsOpen(false)} />
+      <div className="fixed inset-0 bg-black/40 z-50" onClick={() => step === 'cart' && setIsOpen(false)} />
       <div className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white z-50 flex flex-col shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-          <h2 className="font-semibold text-gray-900">{orderDone ? 'Pedido confirmado' : `Carrito (${items.length})`}</h2>
-          <button onClick={() => orderDone ? handleCloseOrder() : setIsOpen(false)} className="text-gray-400 hover:text-gray-600">
+          {step === 'checkout' ? (
+            <button onClick={() => setStep('cart')} className="flex items-center gap-2 text-gray-600 hover:text-gray-900">
+              <ArrowLeft size={18} />
+              <span className="font-semibold text-gray-900">Finalizar compra</span>
+            </button>
+          ) : (
+            <h2 className="font-semibold text-gray-900">
+              {step === 'done' ? 'Pedido confirmado' : step === 'processing' ? 'Procesando...' : `Carrito (${items.length})`}
+            </h2>
+          )}
+          <button onClick={handleClose} className="text-gray-400 hover:text-gray-600">
             <X size={20} />
           </button>
         </div>
 
-        {orderDone ? (
+        {/* ===== ORDER DONE ===== */}
+        {step === 'done' && (
           <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
             <div className="w-16 h-16 bg-shopify-green rounded-full flex items-center justify-center mb-4">
               <Check size={32} className="text-white" />
             </div>
             <p className="text-lg font-semibold text-gray-900 mb-1">¡Gracias por tu compra!</p>
-            <p className="text-sm text-gray-500 mb-2">Tu pedido ha sido confirmado.</p>
-            <p className="text-xs text-gray-400 mb-6">Recibirás un email con los detalles de seguimiento.</p>
-            <button onClick={handleCloseOrder} className="text-sm bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold px-6 py-2.5 rounded-lg transition-colors">
+            <p className="text-sm text-gray-500 mb-2">Tu pedido ha sido registrado.</p>
+
+            {selectedPayment?.id === 'transfer' && selectedPayment.config?.clabe && (
+              <div className="w-full bg-blue-50 rounded-xl p-4 mt-3 text-left">
+                <p className="text-xs font-semibold text-blue-800 mb-2">🏦 Datos para transferencia:</p>
+                <div className="space-y-1.5">
+                  {selectedPayment.config.bank && <p className="text-xs text-blue-700"><strong>Banco:</strong> {selectedPayment.config.bank}</p>}
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs text-blue-700 font-mono"><strong>CLABE:</strong> {selectedPayment.config.clabe}</p>
+                    <button onClick={() => copyToClipboard(selectedPayment.config.clabe)} className="text-blue-500 hover:text-blue-700">
+                      <Copy size={12} />
+                    </button>
+                  </div>
+                  {selectedPayment.config.holder && <p className="text-xs text-blue-700"><strong>Titular:</strong> {selectedPayment.config.holder}</p>}
+                  <p className="text-xs text-blue-700"><strong>Monto:</strong> ${total.toLocaleString()} MXN</p>
+                </div>
+                {copied && <p className="text-[10px] text-green-600 mt-1">✅ CLABE copiada</p>}
+              </div>
+            )}
+
+            {selectedPayment?.id === 'paypal' && selectedPayment.config?.email && (
+              <div className="w-full bg-blue-50 rounded-xl p-4 mt-3 text-left">
+                <p className="text-xs font-semibold text-blue-800 mb-2">💳 Envía tu pago por PayPal a:</p>
+                <p className="text-sm text-blue-700 font-medium">{selectedPayment.config.email}</p>
+                <p className="text-xs text-blue-700 mt-1"><strong>Monto:</strong> ${total.toLocaleString()} MXN</p>
+              </div>
+            )}
+
+            {selectedPayment?.id === 'cash' && (
+              <div className="w-full bg-amber-50 rounded-xl p-4 mt-3 text-left">
+                <p className="text-xs font-semibold text-amber-800">💵 Pago en efectivo al recibir</p>
+                <p className="text-xs text-amber-700 mt-1">Ten listo el monto exacto: <strong>${total.toLocaleString()} MXN</strong></p>
+              </div>
+            )}
+
+            <p className="text-xs text-gray-400 mt-4">Te contactaremos al email proporcionado.</p>
+            <button onClick={handleClose} className="mt-4 text-sm bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold px-6 py-2.5 rounded-lg transition-colors">
               Seguir comprando
             </button>
           </div>
-        ) : items.length === 0 ? (
+        )}
+
+        {/* ===== PROCESSING ===== */}
+        {step === 'processing' && (
           <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
-            <ShoppingBag size={40} className="text-gray-200 mb-4" />
-            <p className="text-sm font-medium text-gray-900 mb-1">Tu carrito está vacío</p>
-            <p className="text-xs text-gray-500 mb-6">Agrega productos para comenzar</p>
-            <button onClick={() => setIsOpen(false)} className="text-sm text-shopify-green font-medium hover:underline">
-              Seguir comprando
-            </button>
+            <svg className="animate-spin h-10 w-10 text-shopify-green mb-4" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            <p className="text-sm font-medium text-gray-700">Procesando tu pedido...</p>
           </div>
-        ) : (
+        )}
+
+        {/* ===== CHECKOUT ===== */}
+        {step === 'checkout' && (
           <>
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-              {items.map((item) => (
-                <div key={item.key} className="flex gap-3">
-                  <img src={item.product.images[0]} alt={item.product.name} className="w-20 h-20 rounded-lg object-cover flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900 truncate">{item.product.name}</p>
-                    {(item.size || item.color) && (
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        {[item.size, item.color].filter(Boolean).join(' / ')}
-                      </p>
-                    )}
-                    {item.customText && (
-                      <p className="text-xs text-purple-500 mt-0.5">✏️ {item.customText}</p>
-                    )}
-                    <p className="text-sm font-semibold text-gray-900 mt-1">${item.product.price}</p>
-                    <div className="flex items-center gap-2 mt-2">
-                      <button onClick={() => updateQty(item.key, item.qty - 1)} className="w-7 h-7 border border-gray-200 rounded flex items-center justify-center hover:bg-gray-50">
-                        <Minus size={12} />
-                      </button>
-                      <span className="text-sm w-6 text-center">{item.qty}</span>
-                      <button onClick={() => updateQty(item.key, item.qty + 1)} className="w-7 h-7 border border-gray-200 rounded flex items-center justify-center hover:bg-gray-50">
-                        <Plus size={12} />
-                      </button>
-                      <button onClick={() => removeItem(item.key)} className="ml-auto text-xs text-gray-400 hover:text-red-500">
-                        Eliminar
-                      </button>
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+              {/* Order summary */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Resumen</p>
+                <div className="bg-gray-50 rounded-xl p-3 space-y-2">
+                  {items.map(item => (
+                    <div key={item.key} className="flex justify-between text-xs">
+                      <span className="text-gray-600">{item.product.name} × {item.qty}</span>
+                      <span className="text-gray-900 font-medium">${(item.product.price * item.qty).toLocaleString()}</span>
                     </div>
+                  ))}
+                  <div className="border-t border-gray-200 pt-2 flex justify-between">
+                    <span className="text-sm font-semibold text-gray-900">Total</span>
+                    <span className="text-sm font-bold text-gray-900">${total.toLocaleString()} MXN</span>
                   </div>
                 </div>
-              ))}
+              </div>
+
+              {/* Customer info */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Tus datos</p>
+                <div className="space-y-2.5">
+                  <input
+                    value={customerInfo.name}
+                    onChange={e => setCustomerInfo({ ...customerInfo, name: e.target.value })}
+                    placeholder="Nombre completo *"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                  />
+                  <input
+                    type="email"
+                    value={customerInfo.email}
+                    onChange={e => setCustomerInfo({ ...customerInfo, email: e.target.value })}
+                    placeholder="Email *"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                  />
+                  <input
+                    type="tel"
+                    value={customerInfo.phone}
+                    onChange={e => setCustomerInfo({ ...customerInfo, phone: e.target.value })}
+                    placeholder="WhatsApp / Teléfono"
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                  />
+                  <textarea
+                    value={customerInfo.address}
+                    onChange={e => setCustomerInfo({ ...customerInfo, address: e.target.value })}
+                    placeholder="Dirección de envío"
+                    rows={2}
+                    className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none"
+                  />
+                </div>
+              </div>
+
+              {/* Payment method selection */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Método de pago</p>
+                <div className="space-y-2">
+                  {payments.map(pm => (
+                    <button
+                      key={pm.id}
+                      onClick={() => setSelectedPayment(pm)}
+                      className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${
+                        selectedPayment?.id === pm.id
+                          ? 'border-shopify-green bg-green-50/50'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <span className="text-xl">{pm.icon}</span>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-gray-900">{pm.name}</p>
+                        <p className="text-[10px] text-gray-500">{pm.desc}</p>
+                      </div>
+                      {selectedPayment?.id === pm.id && (
+                        <div className="w-5 h-5 bg-shopify-green rounded-full flex items-center justify-center">
+                          <Check size={12} className="text-white" />
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="border-t border-gray-100 px-5 py-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-500">Subtotal</span>
-                <span className="text-base font-semibold text-gray-900">${total.toLocaleString()}</span>
-              </div>
-              <p className="text-xs text-gray-400">Envío e impuestos calculados en el checkout</p>
+            <div className="border-t border-gray-100 px-5 py-4 space-y-2">
               <button
-                onClick={handleCheckout}
-                disabled={checkingOut}
-                className="w-full bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-60 text-white font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
+                onClick={handleConfirmOrder}
+                disabled={!customerInfo.name || !customerInfo.email || !selectedPayment}
+                className="w-full bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
               >
-                {checkingOut ? (
-                  <>
-                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                    </svg>
-                    Procesando...
-                  </>
-                ) : (
-                  <>
-                    <Lock size={14} /> Finalizar compra
-                  </>
-                )}
+                <Lock size={14} /> Confirmar pedido — ${total.toLocaleString()}
               </button>
-              <button onClick={() => setIsOpen(false)} className="block w-full text-center text-sm text-gray-500 hover:text-gray-700">
-                Seguir comprando
+              <button onClick={() => setStep('cart')} className="block w-full text-center text-sm text-gray-500 hover:text-gray-700">
+                Volver al carrito
               </button>
             </div>
+          </>
+        )}
+
+        {/* ===== CART ===== */}
+        {step === 'cart' && (
+          <>
+            {items.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
+                <ShoppingBag size={40} className="text-gray-200 mb-4" />
+                <p className="text-sm font-medium text-gray-900 mb-1">Tu carrito está vacío</p>
+                <p className="text-xs text-gray-500 mb-6">Agrega productos para comenzar</p>
+                <button onClick={() => setIsOpen(false)} className="text-sm text-shopify-green font-medium hover:underline">
+                  Seguir comprando
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                  {items.map((item) => (
+                    <div key={item.key} className="flex gap-3">
+                      <img src={item.product.images[0]} alt={item.product.name} className="w-20 h-20 rounded-lg object-cover flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">{item.product.name}</p>
+                        {(item.size || item.color) && (
+                          <p className="text-xs text-gray-400 mt-0.5">
+                            {[item.size, item.color].filter(Boolean).join(' / ')}
+                          </p>
+                        )}
+                        {item.customText && (
+                          <p className="text-xs text-purple-500 mt-0.5">✏️ {item.customText}</p>
+                        )}
+                        <p className="text-sm font-semibold text-gray-900 mt-1">${item.product.price}</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <button onClick={() => updateQty(item.key, item.qty - 1)} className="w-7 h-7 border border-gray-200 rounded flex items-center justify-center hover:bg-gray-50">
+                            <Minus size={12} />
+                          </button>
+                          <span className="text-sm w-6 text-center">{item.qty}</span>
+                          <button onClick={() => updateQty(item.key, item.qty + 1)} className="w-7 h-7 border border-gray-200 rounded flex items-center justify-center hover:bg-gray-50">
+                            <Plus size={12} />
+                          </button>
+                          <button onClick={() => removeItem(item.key)} className="ml-auto text-xs text-gray-400 hover:text-red-500">
+                            Eliminar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="border-t border-gray-100 px-5 py-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-gray-500">Subtotal</span>
+                    <span className="text-base font-semibold text-gray-900">${total.toLocaleString()}</span>
+                  </div>
+                  <p className="text-xs text-gray-400">Envío calculado en el siguiente paso</p>
+                  <button
+                    onClick={handleStartCheckout}
+                    className="w-full bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Lock size={14} /> Finalizar compra
+                  </button>
+                  <button onClick={() => setIsOpen(false)} className="block w-full text-center text-sm text-gray-500 hover:text-gray-700">
+                    Seguir comprando
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

@@ -6,7 +6,7 @@ const STORE_KEYS = [
   'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery',
   'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns',
   'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_sections',
-  'shopyfi_branches', 'shopyfi_active_branch',
+  'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
 ]
 
 function getStoreId() {
@@ -86,7 +86,7 @@ export async function loadStoreByPin(pin) {
 const PUBLIC_KEYS = [
   'shopyfi_store_name', 'shopyfi_admin_products', 'shopyfi_theme',
   'shopyfi_campaigns', 'shopyfi_discounts', 'shopyfi_sections',
-  'shopyfi_branches', 'shopyfi_active_branch',
+  'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
 ]
 
 /**

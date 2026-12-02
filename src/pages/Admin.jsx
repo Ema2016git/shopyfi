@@ -20,7 +20,7 @@ import {
 
 const NAV_ITEMS = [
   { icon: Home, label: 'Inicio', id: 'home' },
-  { icon: ShoppingCart, label: 'Pedidos', id: 'orders', badge: '0' },
+  { icon: ShoppingCart, label: 'Pedidos', id: 'orders' },
   { icon: Package, label: 'Productos', id: 'products' },
   { icon: Users, label: 'Clientes', id: 'customers' },
   { icon: FileText, label: 'Contenido', id: 'content' },
@@ -185,6 +185,18 @@ export default function Admin() {
   const [downloads, setDownloads] = useState(() => branchGet('downloads', []))
   const [uploadingPdf, setUploadingPdf] = useState(false)
   const [dragOverPdf, setDragOverPdf] = useState(false)
+
+  // Payment methods
+  const defaultPayments = [
+    { id: 'paypal', name: 'PayPal', icon: '💳', desc: 'Acepta pagos con PayPal', active: false, config: { email: '' } },
+    { id: 'stripe', name: 'Tarjeta de crédito/débito', icon: '💎', desc: 'Visa, Mastercard, AMEX (Stripe)', active: false, config: { publishableKey: '' } },
+    { id: 'mercadopago', name: 'Mercado Pago', icon: '🤝', desc: 'Popular en México — tarjeta, OXXO, SPEI', active: false, config: { publicKey: '' } },
+    { id: 'transfer', name: 'Transferencia / SPEI', icon: '🏦', desc: 'El cliente transfiere a tu cuenta', active: false, config: { bank: '', clabe: '', holder: '' } },
+    { id: 'cash', name: 'Pago en efectivo al recibir', icon: '💵', desc: 'El cliente paga al recibir su pedido', active: false, config: {} },
+  ]
+  const [paymentMethods, setPaymentMethods] = useState(() => branchGet('payments', null) || defaultPayments)
+  const [editingPayment, setEditingPayment] = useState(null)
+  const [paymentsSaved, setPaymentsSaved] = useState(false)
 
   // Email counter (200/month free plan)
   const [emailCount, setEmailCount] = useState(() => {
@@ -1080,16 +1092,57 @@ export default function Admin() {
           )}
 
           {/* ===== ORDERS ===== */}
-          {activeNav === 'orders' && (
+          {activeNav === 'orders' && (() => {
+            const orders = (() => { try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]').reverse() } catch { return [] } })()
+            return (
             <div className="max-w-[800px]">
-              <h1 className="text-xl font-semibold text-gray-900 mb-4">Pedidos</h1>
-              <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
-                <ShoppingCart size={32} className="text-gray-300 mx-auto mb-3" />
-                <p className="text-sm font-medium text-gray-900 mb-1">Tus pedidos aparecerán aquí</p>
-                <p className="text-xs text-gray-500 max-w-xs mx-auto">Cuando tus clientes hagan una compra, podrás administrar todo desde esta sección.</p>
-              </div>
+              <h1 className="text-xl font-semibold text-gray-900 mb-4">Pedidos <span className="text-sm font-normal text-gray-400">({orders.length})</span></h1>
+              {orders.length === 0 ? (
+                <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
+                  <ShoppingCart size={32} className="text-gray-300 mx-auto mb-3" />
+                  <p className="text-sm font-medium text-gray-900 mb-1">Tus pedidos aparecerán aquí</p>
+                  <p className="text-xs text-gray-500 max-w-xs mx-auto">Cuando tus clientes hagan una compra, podrás administrar todo desde esta sección.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {orders.map(o => (
+                    <div key={o.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono font-bold text-gray-900">{o.id}</span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                            o.status === 'pending_payment' ? 'bg-amber-100 text-amber-700' :
+                            o.status === 'pending_delivery' ? 'bg-blue-100 text-blue-700' :
+                            o.status === 'completed' ? 'bg-green-100 text-green-700' :
+                            'bg-gray-100 text-gray-600'
+                          }`}>
+                            {o.status === 'pending_payment' ? '⏳ Pago pendiente' :
+                             o.status === 'pending_delivery' ? '📦 Por entregar' :
+                             o.status === 'completed' ? '✅ Completado' : o.status}
+                          </span>
+                        </div>
+                        <span className="text-xs text-gray-400">{new Date(o.createdAt).toLocaleDateString()}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm text-gray-700">👤 {o.customer.name} — {o.customer.email}</p>
+                          {o.customer.phone && <p className="text-xs text-gray-400">📱 {o.customer.phone}</p>}
+                          <p className="text-xs text-gray-400 mt-1">{o.paymentMethod.icon} {o.paymentMethod.name}</p>
+                        </div>
+                        <p className="text-lg font-bold text-gray-900">${o.total.toLocaleString()}</p>
+                      </div>
+                      <div className="mt-2 pt-2 border-t border-gray-50">
+                        {o.items.map((it, j) => (
+                          <p key={j} className="text-xs text-gray-500">{it.name} × {it.qty} — ${(it.price * it.qty).toLocaleString()}</p>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
+            )
+          })()}
 
           {/* ===== CUSTOMERS ===== */}
           {activeNav === 'customers' && (
@@ -1161,23 +1214,152 @@ export default function Admin() {
                 <>
                   <div className="flex items-center gap-3 mb-4">
                     <button onClick={() => setSettingsView(null)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
-                    <h1 className="text-xl font-semibold text-gray-900">Pagos</h1>
+                    <h1 className="text-xl font-semibold text-gray-900">Métodos de pago</h1>
                   </div>
+                  {paymentsSaved && <div className="bg-green-50 text-green-700 text-xs font-medium px-3 py-2 rounded-lg mb-3">✅ Métodos de pago guardados</div>}
                   <div className="space-y-3">
-                    {[
-                      { name: 'Shopyfi Payments', desc: 'Acepta tarjetas de crédito y débito directamente', active: true },
-                      { name: 'PayPal', desc: 'Acepta pagos con PayPal', active: false },
-                      { name: 'Pago contra entrega', desc: 'El cliente paga al recibir su pedido', active: false },
-                      { name: 'Transferencia bancaria', desc: 'Acepta transferencias o depósitos', active: false },
-                    ].map(pm => (
-                      <div key={pm.name} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">{pm.name}</p>
-                          <p className="text-xs text-gray-500">{pm.desc}</p>
+                    {paymentMethods.map(pm => (
+                      <div key={pm.id} className={`bg-white rounded-xl border-2 shadow-sm overflow-hidden transition-colors ${pm.active ? 'border-shopify-green' : 'border-gray-200/80'}`}>
+                        <div className="p-4 flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <span className="text-2xl">{pm.icon}</span>
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{pm.name}</p>
+                              <p className="text-xs text-gray-500">{pm.desc}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {pm.id !== 'cash' && (
+                              <button
+                                onClick={() => setEditingPayment(editingPayment === pm.id ? null : pm.id)}
+                                className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1"
+                              >
+                                ⚙️ Configurar
+                              </button>
+                            )}
+                            <button
+                              onClick={() => {
+                                const updated = paymentMethods.map(p => p.id === pm.id ? { ...p, active: !p.active } : p)
+                                setPaymentMethods(updated)
+                                branchSet('payments', updated)
+                                localStorage.setItem('shopyfi_payments', JSON.stringify(updated))
+                                markDone('payments')
+                                setPaymentsSaved(true)
+                                setTimeout(() => setPaymentsSaved(false), 2000)
+                                cloudSync()
+                              }}
+                              className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${
+                                pm.active ? 'bg-shopify-green text-white' : 'border border-gray-200 text-gray-600 hover:border-shopify-green hover:text-shopify-green'
+                              }`}
+                            >
+                              {pm.active ? '✓ Activo' : 'Activar'}
+                            </button>
+                          </div>
                         </div>
-                        <button onClick={() => markDone('payments')} className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${pm.active ? 'bg-shopify-green text-white' : 'border border-gray-200 text-gray-600 hover:border-shopify-green hover:text-shopify-green'}`}>
-                          {pm.active ? 'Activo' : 'Activar'}
-                        </button>
+
+                        {/* Config panel */}
+                        {editingPayment === pm.id && (
+                          <div className="border-t border-gray-100 bg-gray-50 p-4 space-y-3">
+                            {pm.id === 'paypal' && (
+                              <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">Email de PayPal</label>
+                                <input
+                                  value={pm.config.email || ''}
+                                  onChange={e => {
+                                    const updated = paymentMethods.map(p => p.id === 'paypal' ? { ...p, config: { ...p.config, email: e.target.value } } : p)
+                                    setPaymentMethods(updated)
+                                  }}
+                                  placeholder="tu@email.com"
+                                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                                />
+                                <p className="text-[10px] text-gray-400 mt-1">Los clientes serán redirigidos a PayPal para pagar.</p>
+                              </div>
+                            )}
+                            {pm.id === 'stripe' && (
+                              <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">Stripe Publishable Key</label>
+                                <input
+                                  value={pm.config.publishableKey || ''}
+                                  onChange={e => {
+                                    const updated = paymentMethods.map(p => p.id === 'stripe' ? { ...p, config: { ...p.config, publishableKey: e.target.value } } : p)
+                                    setPaymentMethods(updated)
+                                  }}
+                                  placeholder="pk_live_..."
+                                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green font-mono text-xs"
+                                />
+                                <p className="text-[10px] text-gray-400 mt-1">Encuéntrala en dashboard.stripe.com → Developers → API keys</p>
+                              </div>
+                            )}
+                            {pm.id === 'mercadopago' && (
+                              <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">Public Key de Mercado Pago</label>
+                                <input
+                                  value={pm.config.publicKey || ''}
+                                  onChange={e => {
+                                    const updated = paymentMethods.map(p => p.id === 'mercadopago' ? { ...p, config: { ...p.config, publicKey: e.target.value } } : p)
+                                    setPaymentMethods(updated)
+                                  }}
+                                  placeholder="APP_USR-..."
+                                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green font-mono text-xs"
+                                />
+                                <p className="text-[10px] text-gray-400 mt-1">Encuéntrala en mercadopago.com.mx → Tu negocio → Credenciales</p>
+                              </div>
+                            )}
+                            {pm.id === 'transfer' && (
+                              <>
+                                <div>
+                                  <label className="block text-xs font-medium text-gray-600 mb-1">Banco</label>
+                                  <input
+                                    value={pm.config.bank || ''}
+                                    onChange={e => {
+                                      const updated = paymentMethods.map(p => p.id === 'transfer' ? { ...p, config: { ...p.config, bank: e.target.value } } : p)
+                                      setPaymentMethods(updated)
+                                    }}
+                                    placeholder="Ej: BBVA, Banorte, Nu..."
+                                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-xs font-medium text-gray-600 mb-1">CLABE interbancaria</label>
+                                  <input
+                                    value={pm.config.clabe || ''}
+                                    onChange={e => {
+                                      const updated = paymentMethods.map(p => p.id === 'transfer' ? { ...p, config: { ...p.config, clabe: e.target.value } } : p)
+                                      setPaymentMethods(updated)
+                                    }}
+                                    placeholder="18 dígitos"
+                                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green font-mono"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-xs font-medium text-gray-600 mb-1">Titular de la cuenta</label>
+                                  <input
+                                    value={pm.config.holder || ''}
+                                    onChange={e => {
+                                      const updated = paymentMethods.map(p => p.id === 'transfer' ? { ...p, config: { ...p.config, holder: e.target.value } } : p)
+                                      setPaymentMethods(updated)
+                                    }}
+                                    placeholder="Nombre completo del titular"
+                                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                                  />
+                                </div>
+                              </>
+                            )}
+                            <button
+                              onClick={() => {
+                                branchSet('payments', paymentMethods)
+                                localStorage.setItem('shopyfi_payments', JSON.stringify(paymentMethods))
+                                setEditingPayment(null)
+                                setPaymentsSaved(true)
+                                setTimeout(() => setPaymentsSaved(false), 2000)
+                                cloudSync()
+                              }}
+                              className="text-xs bg-shopify-green text-white px-4 py-1.5 rounded-lg hover:bg-shopify-green-hover transition-colors font-medium"
+                            >
+                              Guardar configuración
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

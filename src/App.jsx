@@ -20,6 +20,7 @@ import CartDrawer from './components/CartDrawer'
 import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
+import Checkout from './pages/Checkout'
 
 // Admin
 import AdminPin from './pages/AdminPin'

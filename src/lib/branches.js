@@ -9,7 +9,7 @@ const ACTIVE_KEY = 'shopyfi_active_branch'
 // Keys that are stored PER branch (get prefixed with branch id)
 const BRANCH_KEYS = [
   'admin_products', 'theme', 'sections', 'campaigns', 'discounts',
-  'shipping', 'delivery', 'subscribers', 'setup_done', 'downloads',
+  'shipping', 'delivery', 'subscribers', 'setup_done', 'downloads', 'payments',
 ]
 
 // Keys that are SHARED across all branches
