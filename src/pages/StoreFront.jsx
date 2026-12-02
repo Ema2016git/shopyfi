@@ -161,6 +161,28 @@ export default function StoreFront() {
                     ))}
                   </div>
                 )}
+                {promo.pdfs && promo.pdfs.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {promo.pdfs.map((pdf, i) => (
+                      <a
+                        key={i}
+                        href={pdf.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 bg-red-50 hover:bg-red-100 border border-red-100 rounded-xl px-4 py-2.5 transition-colors group"
+                      >
+                        <span className="text-xl">📕</span>
+                        <div>
+                          <p className="text-sm font-medium text-gray-900">{pdf.name}</p>
+                          {pdf.size && <p className="text-[10px] text-gray-400">{pdf.size} • PDF</p>}
+                        </div>
+                        <span className="text-xs font-medium ml-2 px-2 py-1 rounded-lg text-white" style={{ backgroundColor: primaryColor }}>
+                          Descargar
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

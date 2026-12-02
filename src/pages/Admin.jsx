@@ -172,7 +172,7 @@ export default function Admin() {
   // Marketing campaigns
   const [campaigns, setCampaigns] = useState(() => branchGet('campaigns', []))
   const [showCampaignForm, setShowCampaignForm] = useState(false)
-  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '', images: [] })
+  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '', images: [], pdfs: [] })
   const [marketingTab, setMarketingTab] = useState('promos')
   const [subscribers, setSubscribers] = useState(() => branchGet('subscribers', []))
   const [emailjsKeys, setEmailjsKeys] = useState(() => {
@@ -420,12 +420,12 @@ export default function Admin() {
 
   const handleSaveCampaign = () => {
     if (!campaignForm.name) return
-    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, images: campaignForm.images || [], status: campaignForm.status, createdAt: new Date().toISOString() }
+    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, images: campaignForm.images || [], pdfs: campaignForm.pdfs || [], status: campaignForm.status, createdAt: new Date().toISOString() }
     const updated = [...campaigns, newCampaign]
     setCampaigns(updated)
     branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
-    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '', images: [] })
+    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '', images: [], pdfs: [] })
     setShowCampaignForm(false)
     cloudSync()
     alert('✅ Promoción creada')
@@ -2055,6 +2055,42 @@ export default function Admin() {
                       />
                       <p className="text-[10px] text-gray-400 mt-1">Agrega fotos de productos, flyers, etc. Se muestran en la tienda.</p>
                     </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">📄 PDFs adjuntos</label>
+                      {campaignForm.pdfs.length > 0 && (
+                        <div className="space-y-2 mb-3">
+                          {campaignForm.pdfs.map((pdf, idx) => (
+                            <div key={idx} className="flex items-center gap-2 bg-gray-50 rounded-lg p-2">
+                              <span className="text-lg">📕</span>
+                              <span className="text-xs text-gray-700 truncate flex-1">{pdf.name}</span>
+                              <button onClick={() => setCampaignForm({...campaignForm, pdfs: campaignForm.pdfs.filter((_, i) => i !== idx)})} className="text-gray-300 hover:text-red-500"><Trash2 size={12} /></button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        onClick={() => {
+                          const input = document.createElement('input')
+                          input.type = 'file'
+                          input.accept = '.pdf'
+                          input.onchange = async (e) => {
+                            const file = e.target.files[0]
+                            if (!file) return
+                            const url = await uploadFile(file)
+                            if (url) {
+                              setCampaignForm(prev => ({...prev, pdfs: [...prev.pdfs, { name: file.name.replace('.pdf','').replace('.PDF',''), url, size: (file.size/1024).toFixed(0) + ' KB' }]}))
+                            } else {
+                              alert('Error al subir PDF. Verifica Supabase Storage.')
+                            }
+                          }
+                          input.click()
+                        }}
+                        className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5"
+                      >
+                        📄 Subir PDF
+                      </button>
+                      <p className="text-[10px] text-gray-400 mt-1">Catálogos, menús, guías. Los clientes podrán descargarlos.</p>
+                    </div>
                     <div className="flex justify-end gap-2 pt-2">
                       <button onClick={() => setShowCampaignForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
                       <button onClick={handleSaveCampaign} disabled={!campaignForm.name} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">Crear promoción</button>
@@ -2119,6 +2155,15 @@ export default function Admin() {
                                   <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
                                     {c.images.map((img, i) => (
                                       <img key={i} src={img} alt="" className="h-16 w-16 rounded-lg object-cover flex-shrink-0" />
+                                    ))}
+                                  </div>
+                                )}
+                                {c.pdfs && c.pdfs.length > 0 && (
+                                  <div className="flex gap-2 mt-2 flex-wrap">
+                                    {c.pdfs.map((pdf, i) => (
+                                      <a key={i} href={pdf.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 bg-red-50 text-red-700 text-[10px] font-medium px-2 py-1 rounded-lg hover:bg-red-100 transition-colors">
+                                        📕 {pdf.name}
+                                      </a>
                                     ))}
                                   </div>
                                 )}
