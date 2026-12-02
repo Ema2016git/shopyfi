@@ -181,7 +181,7 @@ export default function Admin() {
   const [emailjsConfigured, setEmailjsConfigured] = useState(() => {
     try { const k = JSON.parse(localStorage.getItem('shopyfi_emailjs') || '{}'); return !!(k.publicKey && k.serviceId && k.templateId) } catch { return false }
   })
-  const [emailDraft, setEmailDraft] = useState({ subject: '', message: '', image: '' })
+  const [emailDraft, setEmailDraft] = useState({ subject: '', message: '', image: '', images: [] })
   const [sendingEmails, setSendingEmails] = useState(false)
   const [emailsSent, setEmailsSent] = useState(false)
   // Downloads / PDFs
@@ -427,6 +427,8 @@ export default function Admin() {
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
     setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '' })
     setShowCampaignForm(false)
+    cloudSync()
+    alert('✅ Promoción creada')
   }
 
   const handleDeleteCampaign = (id) => {
@@ -482,8 +484,9 @@ export default function Admin() {
       alert(`⚠️ Solo te quedan ${200 - emailCount} emails este mes. Tienes ${subscribers.length} suscriptores.`)
       return
     }
-    if (emailDraft.image && emailDraft.image.startsWith('data:')) {
-      alert('⚠️ La imagen es muy pesada para el email. Usa una imagen de internet (pega la URL) o sube la imagen primero a Supabase Storage.')
+    const hasBase64 = emailDraft.images.some(img => img.startsWith('data:'))
+    if (hasBase64) {
+      alert('⚠️ Alguna imagen es muy pesada. Usa URLs de internet (clic derecho en imagen → "Copiar dirección de imagen").')
       return
     }
     setSendingEmails(true)
@@ -502,7 +505,8 @@ export default function Admin() {
               to_email: sub,
               subject: emailDraft.subject,
               message: emailDraft.message,
-              image_url: (emailDraft.image && !emailDraft.image.startsWith('data:')) ? emailDraft.image : '',
+              image_url: emailDraft.images.length > 0 ? emailDraft.images[0] : '',
+              images_html: emailDraft.images.map(img => `<img src="${img}" style="max-width:100%;border-radius:12px;margin-bottom:12px;" />`).join(''),
               store_name: localStorage.getItem('shopyfi_store_name') || 'Mi tienda',
             },
           }),
@@ -520,7 +524,7 @@ export default function Admin() {
     if (sent > 0) {
       updateEmailCount(sent)
       setEmailsSent(true)
-      setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '', image: '' }) }, 3000)
+      setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '', image: '', images: [] }) }, 3000)
       if (errors.length > 0) alert(`✅ ${sent} enviados, ❌ ${errors.length} fallaron.`)
     } else {
       alert('❌ No se enviaron emails.\n\n' + errors.join('\n'))
@@ -2208,13 +2212,62 @@ export default function Admin() {
                             <textarea value={emailDraft.message} onChange={e => setEmailDraft({...emailDraft, message: e.target.value})} rows={5} placeholder="Escribe tu mensaje aquí..." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Imagen (opcional)</label>
-                            <ImageUploader
-                              value={emailDraft.image}
-                              onChange={url => setEmailDraft({...emailDraft, image: url})}
-                              label="Imagen del correo"
-                            />
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Imágenes (URLs — para que se vean al reenviar)</label>
+                            <div className="space-y-2">
+                              {emailDraft.images.map((img, idx) => (
+                                <div key={idx} className="flex items-center gap-2">
+                                  <img src={img} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
+                                  <span className="text-xs text-gray-500 truncate flex-1">{img}</span>
+                                  <button onClick={() => {
+                                    const updated = emailDraft.images.filter((_, i) => i !== idx)
+                                    setEmailDraft({...emailDraft, images: updated})
+                                  }} className="text-gray-300 hover:text-red-500"><Trash2 size={12} /></button>
+                                </div>
+                              ))}
+                              <div className="flex gap-2">
+                                <input
+                                  id="email-img-url"
+                                  type="text"
+                                  placeholder="Pega la URL de una imagen..."
+                                  className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter' && e.target.value.trim()) {
+                                      setEmailDraft({...emailDraft, images: [...emailDraft.images, e.target.value.trim()]})
+                                      e.target.value = ''
+                                    }
+                                  }}
+                                />
+                                <button
+                                  onClick={() => {
+                                    const input = document.getElementById('email-img-url')
+                                    if (input?.value.trim()) {
+                                      setEmailDraft({...emailDraft, images: [...emailDraft.images, input.value.trim()]})
+                                      input.value = ''
+                                    }
+                                  }}
+                                  className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg transition-colors"
+                                >
+                                  + Agregar
+                                </button>
+                              </div>
+                              <p className="text-[10px] text-gray-400">Pega URLs de imágenes (clic derecho en imagen → "Copiar dirección de imagen"). Se verán en el correo y al reenviarlo.</p>
+                            </div>
                           </div>
+
+                          {/* Preview */}
+                          {(emailDraft.subject || emailDraft.message || emailDraft.images.length > 0) && (
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">📧 Vista previa</label>
+                              <div className="bg-white border border-gray-200 rounded-xl p-4 text-sm">
+                                {emailDraft.subject && <p className="font-bold text-gray-900 mb-2">{emailDraft.subject}</p>}
+                                {emailDraft.images.map((img, i) => (
+                                  <img key={i} src={img} alt="" className="w-full max-w-md rounded-lg mb-3" />
+                                ))}
+                                {emailDraft.message && <p className="text-gray-700 whitespace-pre-wrap">{emailDraft.message}</p>}
+                                <p className="text-xs text-gray-400 mt-3">— {localStorage.getItem('shopyfi_store_name') || 'Mi tienda'}</p>
+                              </div>
+                            </div>
+                          )}
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3 flex-wrap">
                               <p className="text-xs text-gray-500">Se enviará a <strong>{subscribers.length}</strong> suscriptores</p>
