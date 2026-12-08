@@ -58,6 +58,7 @@ export async function syncToCloud() {
     'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_sections',
     'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
     'shopyfi_subscribers', 'shopyfi_emailjs', 'shopyfi_email_count',
+    'shopyfi_socials',
   ]
   allKeys.forEach(k => {
     const v = localStorage.getItem(k)

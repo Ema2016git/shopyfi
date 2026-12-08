@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import { CartProvider } from './context/CartContext'
 
 // Platform (shopify.com)
@@ -28,6 +28,25 @@ import Admin from './pages/Admin'
 
 import NotFound from './pages/NotFound'
 
+function PageTitle() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const name = localStorage.getItem('shopyfi_store_name') || 'Lanalú'
+    const titles = {
+      '/tienda': `${name} — Inicio`,
+      '/tienda/catalogo': `${name} — Catálogo`,
+      '/admin': `${name} — Admin`,
+      '/checkout': `${name} — Checkout`,
+    }
+    if (pathname.startsWith('/tienda/producto/')) {
+      document.title = `${name} — Producto`
+    } else {
+      document.title = titles[pathname] || `${name} — Tejidos con amor`
+    }
+  }, [pathname])
+  return null
+}
+
 function AdminGate() {
   const [unlocked, setUnlocked] = useState(
     () => sessionStorage.getItem('admin_unlocked') === 'true'
@@ -45,6 +64,7 @@ export default function App() {
   return (
     <CartProvider>
       <Router>
+        <PageTitle />
         <Routes>
           {/* Admin */}
           <Route path="/admin" element={<AdminGate />} />

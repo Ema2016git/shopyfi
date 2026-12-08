@@ -4,12 +4,17 @@ import { Instagram, Facebook, Twitter } from 'lucide-react'
 
 export default function StoreFooter() {
   const [storeName, setStoreName] = useState(() => localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
+  const [socials, setSocials] = useState({ instagram: '', facebook: '', twitter: '' })
 
   useEffect(() => {
     const interval = setInterval(() => {
       const name = localStorage.getItem('shopyfi_store_name')
       if (name && name !== storeName) setStoreName(name)
     }, 1000)
+    try {
+      const s = JSON.parse(localStorage.getItem('shopyfi_socials') || '{}')
+      if (s) setSocials(s)
+    } catch {}
     return () => clearInterval(interval)
   }, [storeName])
 
@@ -21,8 +26,16 @@ export default function StoreFooter() {
             <p className="text-lg font-bold tracking-tight mb-3 uppercase">{storeName}</p>
             <p className="text-sm text-gray-400 leading-relaxed">Tejidos con amor, detalles únicos.</p>
             <div className="flex gap-3 mt-4">
-              {[Instagram, Facebook, Twitter].map((Icon, i) => (
-                <span key={i} className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center">
+              {[
+                { Icon: Instagram, url: socials.instagram, label: 'Instagram' },
+                { Icon: Facebook, url: socials.facebook, label: 'Facebook' },
+                { Icon: Twitter, url: socials.twitter, label: 'Twitter/X' },
+              ].map(({ Icon, url, label }) => url ? (
+                <a key={label} href={url} target="_blank" rel="noreferrer" className="w-8 h-8 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center transition-colors" title={label}>
+                  <Icon size={14} />
+                </a>
+              ) : (
+                <span key={label} className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center opacity-40">
                   <Icon size={14} />
                 </span>
               ))}

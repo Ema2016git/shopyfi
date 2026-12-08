@@ -125,6 +125,9 @@ export default function Admin() {
   const [settingsView, setSettingsView] = useState(null)
   const [editName, setEditName] = useState(storeName)
   const [nameSaved, setNameSaved] = useState(false)
+  const [socials, setSocials] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('shopyfi_socials') || '{}') } catch { return {} }
+  })
 
   // Theme state
   const [themeCustomizing, setThemeCustomizing] = useState(false)
@@ -1106,7 +1109,7 @@ export default function Admin() {
                             <tr key={p.id} className="border-b border-gray-50 hover:bg-gray-50/50">
                               <td className="px-5 py-3">
                                 <div className="flex items-center gap-3">
-                                  <img src={p.image} alt="" className="w-10 h-10 rounded-lg object-cover" />
+                                  <img src={p.image || (p.images && p.images[0]) || ''} alt="" className="w-10 h-10 rounded-lg object-cover bg-gray-200" onError={(e) => { e.target.src = 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect fill=%22%23e5e7eb%22 width=%2240%22 height=%2240%22/><text x=%2250%25%22 y=%2255%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%239ca3af%22 font-size=%2214%22>📷</text></svg>'; e.target.onerror = null }} />
                                   <div>
                                     <p className="text-sm font-medium text-gray-900">{p.name}</p>
                                     {p.description && <p className="text-xs text-gray-400 truncate max-w-[200px]">{p.description}</p>}
@@ -1116,15 +1119,37 @@ export default function Admin() {
                               </td>
                               <td className="px-5 py-3 text-sm text-gray-500">{p.category}</td>
                               <td className="px-5 py-3 text-sm text-center">
-                                {p.stock === null || p.stock === undefined ? (
-                                  <span className="text-gray-400">∞</span>
-                                ) : p.stock === 0 ? (
-                                  <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-medium">Agotado</span>
-                                ) : p.stock <= 3 ? (
-                                  <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">¡{p.stock}!</span>
-                                ) : (
-                                  <span className="text-gray-700">{p.stock}</span>
-                                )}
+                                <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    onClick={() => {
+                                      const curr = p.stock ?? 0
+                                      if (curr > 0) {
+                                        const updated = adminProducts.map(pr => pr.id === p.id ? { ...pr, stock: curr - 1 } : pr)
+                                        setAdminProducts(updated)
+                                      }
+                                    }}
+                                    className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs font-bold flex items-center justify-center transition-colors"
+                                    title="Restar 1"
+                                  >−</button>
+                                  {p.stock === null || p.stock === undefined ? (
+                                    <span className="text-gray-400 w-8 text-center">∞</span>
+                                  ) : p.stock === 0 ? (
+                                    <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full font-medium w-14 text-center">Agotado</span>
+                                  ) : p.stock <= 3 ? (
+                                    <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-medium w-8 text-center">{p.stock}</span>
+                                  ) : (
+                                    <span className="text-gray-700 w-8 text-center">{p.stock}</span>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      const curr = p.stock ?? 0
+                                      const updated = adminProducts.map(pr => pr.id === p.id ? { ...pr, stock: curr + 1 } : pr)
+                                      setAdminProducts(updated)
+                                    }}
+                                    className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs font-bold flex items-center justify-center transition-colors"
+                                    title="Sumar 1"
+                                  >+</button>
+                                </div>
                               </td>
                               <td className="px-5 py-3 text-sm text-gray-900 text-right font-medium">${p.price}</td>
                               <td className="px-5 py-3">
@@ -1690,6 +1715,46 @@ export default function Admin() {
                     </div>
                   </div>
                 </>
+              ) : settingsView === 'socials' ? (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <button onClick={() => setSettingsView(null)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">Redes sociales</h1>
+                  </div>
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-6 space-y-5">
+                    <p className="text-xs text-gray-500">Los enlaces aparecerán en el footer de tu tienda.</p>
+                    {[
+                      { key: 'instagram', label: 'Instagram', icon: '📷', placeholder: 'https://instagram.com/tu_cuenta' },
+                      { key: 'facebook', label: 'Facebook', icon: '📘', placeholder: 'https://facebook.com/tu_pagina' },
+                      { key: 'twitter', label: 'Twitter / X', icon: '🐦', placeholder: 'https://x.com/tu_cuenta' },
+                      { key: 'tiktok', label: 'TikTok', icon: '🎵', placeholder: 'https://tiktok.com/@tu_cuenta' },
+                      { key: 'whatsapp', label: 'WhatsApp', icon: '💬', placeholder: 'https://wa.me/529991234567' },
+                    ].map(s => (
+                      <div key={s.key}>
+                        <label className="block text-sm font-medium text-gray-700 mb-1.5">{s.icon} {s.label}</label>
+                        <input
+                          type="url"
+                          value={socials[s.key] || ''}
+                          onChange={e => setSocials({ ...socials, [s.key]: e.target.value })}
+                          placeholder={s.placeholder}
+                          className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                        />
+                      </div>
+                    ))}
+                    <div className="flex justify-end pt-2">
+                      <button
+                        onClick={() => {
+                          localStorage.setItem('shopyfi_socials', JSON.stringify(socials))
+                          cloudSync()
+                          alert('✅ Redes sociales guardadas')
+                        }}
+                        className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover text-white rounded-lg text-sm font-semibold transition-colors"
+                      >
+                        Guardar
+                      </button>
+                    </div>
+                  </div>
+                </>
               ) : (
                 <>
                   <h1 className="text-xl font-semibold text-gray-900 mb-4">Configuración</h1>
@@ -1701,6 +1766,7 @@ export default function Admin() {
                       { icon: Globe, title: 'Dominios', desc: 'Administra los dominios de tu tienda', view: 'domains' },
                       { icon: Bell, title: 'Notificaciones', desc: 'Emails automáticos a clientes y staff', view: 'notifications' },
                       { icon: Users, title: 'Usuarios y permisos', desc: 'Administra quién puede acceder a tu tienda', view: 'users' },
+                      { icon: ExternalLink, title: 'Redes sociales', desc: 'Instagram, Facebook, Twitter/X', view: 'socials' },
                     ].map(({ icon: Icon, title, desc, view }) => (
                       <button key={title} onClick={() => view && setSettingsView(view)} className="w-full flex items-center gap-4 bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 hover:bg-gray-50 transition-colors text-left">
                         <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
