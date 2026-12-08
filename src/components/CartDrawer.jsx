@@ -1,7 +1,18 @@
 import { useState } from 'react'
-import { X, Minus, Plus, ShoppingBag, Check, Lock, ArrowLeft, Copy } from 'lucide-react'
+import { X, Minus, Plus, ShoppingBag, Check, Lock, ArrowLeft, Copy, Tag } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { saveOrderToCloud } from '../lib/orders'
+
+function getDiscounts() {
+  try {
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const d = localStorage.getItem(`shopyfi_b_${bid}_discounts`)
+      if (d) return JSON.parse(d)
+    }
+    return JSON.parse(localStorage.getItem('shopyfi_discounts') || '[]')
+  } catch { return [] }
+}
 
 function getPaymentMethods() {
   try {
@@ -21,9 +32,34 @@ export default function CartDrawer() {
   const [selectedPayment, setSelectedPayment] = useState(null)
   const [customerInfo, setCustomerInfo] = useState({ name: '', email: '', phone: '', address: '' })
   const [copied, setCopied] = useState(false)
+  const [couponInput, setCouponInput] = useState('')
+  const [appliedCoupon, setAppliedCoupon] = useState(null)
+  const [couponError, setCouponError] = useState('')
 
   const payments = getPaymentMethods()
   const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
+
+  const applyCoupon = () => {
+    setCouponError('')
+    const code = couponInput.trim().toUpperCase()
+    if (!code) return
+    const discounts = getDiscounts()
+    const found = discounts.find(d => d.code === code)
+    if (!found) { setCouponError('Código no válido'); return }
+    if (found.minPurchase && total < Number(found.minPurchase)) {
+      setCouponError(`Compra mínima: $${Number(found.minPurchase).toLocaleString()}`)
+      return
+    }
+    setAppliedCoupon(found)
+    setCouponInput('')
+  }
+
+  const discountAmount = appliedCoupon
+    ? appliedCoupon.type === 'percent'
+      ? Math.round(total * Number(appliedCoupon.value) / 100)
+      : Number(appliedCoupon.value)
+    : 0
+  const finalTotal = Math.max(0, total - discountAmount)
 
   const handleStartCheckout = () => {
     if (payments.length === 0) {
@@ -43,7 +79,9 @@ export default function CartDrawer() {
     const order = {
       id: 'ORD-' + Date.now().toString(36).toUpperCase(),
       items: items.map(i => ({ name: i.product.name, qty: i.qty, price: i.product.price, size: i.size, color: i.color, customText: i.customText })),
-      total,
+      total: finalTotal,
+      subtotal: total,
+      discount: discountAmount > 0 ? { code: appliedCoupon?.code, amount: discountAmount } : null,
       customer: customerInfo,
       paymentMethod: { id: selectedPayment.id, name: selectedPayment.name, icon: selectedPayment.icon, config: selectedPayment.config },
       status: selectedPayment.id === 'cash' ? 'pending_delivery' : 'pending_payment',
@@ -70,7 +108,7 @@ export default function CartDrawer() {
                 to_email: customerInfo.email,
                 to_name: customerInfo.name,
                 subject: `✅ Pedido confirmado — ${storeName}`,
-                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}\n\n💰 Total: $${total.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n¡Gracias por tu compra!\n${storeName}`,
+                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}${discountAmount > 0 ? `\n\n🏷️ Descuento (${appliedCoupon?.code}): -$${discountAmount.toLocaleString()}` : ''}\n\n💰 Total: $${finalTotal.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n¡Gracias por tu compra!\n${storeName}`,
               },
             }),
           }).catch(() => {})
@@ -135,7 +173,7 @@ export default function CartDrawer() {
                     </button>
                   </div>
                   {selectedPayment.config.holder && <p className="text-xs text-blue-700"><strong>Titular:</strong> {selectedPayment.config.holder}</p>}
-                  <p className="text-xs text-blue-700"><strong>Monto:</strong> ${total.toLocaleString()} MXN</p>
+                  <p className="text-xs text-blue-700"><strong>Monto:</strong> ${finalTotal.toLocaleString()} MXN</p>
                 </div>
                 {copied && <p className="text-[10px] text-green-600 mt-1">✅ CLABE copiada</p>}
               </div>
@@ -145,14 +183,14 @@ export default function CartDrawer() {
               <div className="w-full bg-blue-50 rounded-xl p-4 mt-3 text-left">
                 <p className="text-xs font-semibold text-blue-800 mb-2">💳 Envía tu pago por PayPal a:</p>
                 <p className="text-sm text-blue-700 font-medium">{selectedPayment.config.email}</p>
-                <p className="text-xs text-blue-700 mt-1"><strong>Monto:</strong> ${total.toLocaleString()} MXN</p>
+                <p className="text-xs text-blue-700 mt-1"><strong>Monto:</strong> ${finalTotal.toLocaleString()} MXN</p>
               </div>
             )}
 
             {selectedPayment?.id === 'cash' && (
               <div className="w-full bg-amber-50 rounded-xl p-4 mt-3 text-left">
                 <p className="text-xs font-semibold text-amber-800">💵 Pago en efectivo al recibir</p>
-                <p className="text-xs text-amber-700 mt-1">Ten listo el monto exacto: <strong>${total.toLocaleString()} MXN</strong></p>
+                <p className="text-xs text-amber-700 mt-1">Ten listo el monto exacto: <strong>${finalTotal.toLocaleString()} MXN</strong></p>
               </div>
             )}
 
@@ -190,7 +228,7 @@ export default function CartDrawer() {
                   ))}
                   <div className="border-t border-gray-200 pt-2 flex justify-between">
                     <span className="text-sm font-semibold text-gray-900">Total</span>
-                    <span className="text-sm font-bold text-gray-900">${total.toLocaleString()} MXN</span>
+                    <span className="text-sm font-bold text-gray-900">${finalTotal.toLocaleString()} MXN</span>
                   </div>
                 </div>
               </div>
@@ -321,9 +359,54 @@ export default function CartDrawer() {
                 </div>
 
                 <div className="border-t border-gray-100 px-5 py-4 space-y-3">
+                  {/* Coupon */}
+                  {!appliedCoupon ? (
+                    <div>
+                      <div className="flex gap-2">
+                        <div className="flex-1 relative">
+                          <Tag size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                          <input
+                            value={couponInput}
+                            onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError('') }}
+                            onKeyDown={e => e.key === 'Enter' && applyCoupon()}
+                            placeholder="Código de descuento"
+                            className="w-full pl-8 pr-3 py-2 border border-gray-200 rounded-lg text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent"
+                          />
+                        </div>
+                        <button onClick={applyCoupon} disabled={!couponInput.trim()} className="px-3 py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 rounded-lg text-xs font-medium transition-colors">
+                          Aplicar
+                        </button>
+                      </div>
+                      {couponError && <p className="text-xs text-red-500 mt-1">{couponError}</p>}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <Tag size={13} className="text-green-600" />
+                        <span className="text-xs font-medium text-green-700">{appliedCoupon.code}</span>
+                        <span className="text-xs text-green-600">
+                          -{appliedCoupon.type === 'percent' ? `${appliedCoupon.value}%` : `$${Number(appliedCoupon.value).toLocaleString()}`}
+                        </span>
+                      </div>
+                      <button onClick={() => setAppliedCoupon(null)} className="text-green-500 hover:text-green-700">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-500">Subtotal</span>
-                    <span className="text-base font-semibold text-gray-900">${total.toLocaleString()}</span>
+                    <span className="text-sm text-gray-900">${total.toLocaleString()}</span>
+                  </div>
+                  {discountAmount > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-green-600">Descuento</span>
+                      <span className="text-sm font-medium text-green-600">-${discountAmount.toLocaleString()}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between border-t border-gray-100 pt-2">
+                    <span className="text-sm font-semibold text-gray-900">Total</span>
+                    <span className="text-base font-bold text-gray-900">${finalTotal.toLocaleString()}</span>
                   </div>
                   <p className="text-xs text-gray-400">Envío calculado en el siguiente paso</p>
                   <button

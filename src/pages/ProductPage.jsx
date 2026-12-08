@@ -4,6 +4,8 @@ import { Minus, Plus, ShoppingBag, Truck, RotateCcw, Shield, ChevronRight, Star,
 import { getProducts } from '../data/products'
 import { useCart } from '../context/CartContext'
 import ProductCard from '../components/ProductCard'
+import RecentlyViewed, { trackView } from '../components/RecentlyViewed'
+import WishlistButton from '../components/WishlistButton'
 import { loadPublicStore } from '../lib/sync'
 
 export default function ProductPage() {
@@ -21,7 +23,7 @@ export default function ProductPage() {
   const product = products.find(p => String(p.id) === id)
   const { addItem } = useCart()
 
-  // Track product views for trending
+  // Track product views for trending + recently viewed
   useEffect(() => {
     if (!product) return
     try {
@@ -29,6 +31,7 @@ export default function ProductPage() {
       views[product.id] = (views[product.id] || 0) + 1
       localStorage.setItem('shopyfi_product_views', JSON.stringify(views))
     } catch {}
+    trackView(product.id)
   }, [product?.id])
 
   const [mainImage, setMainImage] = useState(0)
@@ -227,6 +230,7 @@ export default function ProductPage() {
               <ShoppingBag size={16} />
               {product.stock === 0 ? 'Agotado' : added ? '¡Agregado!' : 'Agregar al carrito'}
             </button>
+            <WishlistButton productId={product.id} size={20} className="border border-gray-200 !p-2.5 !rounded-lg" />
           </div>
 
           {/* Trust badges */}
@@ -288,6 +292,9 @@ export default function ProductPage() {
           </div>
         </section>
       )}
+
+      {/* Recently viewed */}
+      <RecentlyViewed excludeId={product?.id} />
     </div>
   )
 }

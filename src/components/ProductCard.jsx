@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import WishlistButton from './WishlistButton'
 
 export default function ProductCard({ product }) {
   return (
@@ -10,6 +11,9 @@ export default function ProductCard({ product }) {
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1582131503261-fca1d1c0589f?w=400&h=400&fit=crop'; e.target.onerror = null }}
         />
+        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+          <WishlistButton productId={product.id} size={16} className="shadow-sm" />
+        </div>
         {product.badge && (
           <span className={`absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
             product.badge === 'Oferta' ? 'bg-red-500 text-white' :

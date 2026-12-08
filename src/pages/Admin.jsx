@@ -14,6 +14,7 @@ import StoreBuilder from '../components/StoreBuilder'
 import ImageUploader from '../components/ImageUploader'
 import AdminAssistant from '../components/AdminAssistant'
 import AdminAIManager from '../components/AdminAIManager'
+import StoreQR from '../components/StoreQR'
 import { uploadFile } from '../lib/upload'
 import {
   getBranches, saveBranches, getActiveBranchId, setActiveBranchId,
@@ -2012,7 +2013,8 @@ export default function Admin() {
                       <span className="text-xs text-gray-500">Botones: {theme.buttonStyle === 'rounded' ? 'Redondeados' : 'Cuadrados'}</span>
                     </div>
                   </div>
-                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
+                  <StoreQR />
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mt-4">
                     <h3 className="text-sm font-semibold text-gray-900 mb-3">Páginas</h3>
                     <div className="space-y-2">
                       {['Inicio', 'Catálogo', 'Producto', 'Contacto'].map(p => (
