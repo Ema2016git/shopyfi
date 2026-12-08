@@ -19,6 +19,7 @@ import StoreFooter from './components/StoreFooter'
 import CartDrawer from './components/CartDrawer'
 import WhatsAppButton from './components/WhatsAppButton'
 import BackToTop from './components/BackToTop'
+import StoreAssistant from './components/StoreAssistant'
 import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
@@ -95,6 +96,7 @@ export default function App() {
               <StoreFooter />
               <WhatsAppButton />
               <BackToTop />
+              <StoreAssistant />
             </div>
           } />
 
