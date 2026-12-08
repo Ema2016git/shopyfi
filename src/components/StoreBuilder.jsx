@@ -89,17 +89,35 @@ function SectionPreview({ section, theme }) {
           </div>
         </div>
       )
-    case 'promotions':
+    case 'promotions': {
+      let promoNames = []
+      try {
+        const bid = localStorage.getItem('shopyfi_active_branch')
+        let raw = []
+        if (bid) { const d = localStorage.getItem(`shopyfi_b_${bid}_campaigns`); if (d) raw = JSON.parse(d) }
+        if (raw.length === 0) raw = JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]')
+        promoNames = raw.filter(p => p.status === 'active').map(p => p.name)
+      } catch {}
       return (
         <div className="p-3">
-          <p className="text-xs font-semibold text-gray-700 mb-2">Promociones</p>
-          <div className="flex gap-2">
-            <div className="flex-1 h-10 rounded flex items-center justify-center text-white text-[10px] font-bold" style={{ backgroundColor: pc }}>
-              🏷️ Oferta especial
+          <p className="text-xs font-semibold text-gray-700 mb-2">{section.config?.title || '🏷️ Promociones'}</p>
+          {promoNames.length > 0 ? (
+            <div className="space-y-1.5">
+              {promoNames.slice(0, 3).map((name, i) => (
+                <div key={i} className="h-10 rounded flex items-center px-3 text-white text-[10px] font-bold cursor-pointer" style={{ backgroundColor: pc }}>
+                  🏷️ {name} <span className="ml-auto text-white/70">→</span>
+                </div>
+              ))}
+              {promoNames.length > 3 && <p className="text-[10px] text-gray-400 text-center">+{promoNames.length - 3} más</p>}
             </div>
-          </div>
+          ) : (
+            <div className="h-10 rounded flex items-center justify-center bg-gray-100 text-[10px] text-gray-400">
+              Sin promociones activas
+            </div>
+          )}
         </div>
       )
+    }
     case 'text':
       return (
         <div className="p-3">
@@ -252,6 +270,59 @@ function SectionEditor({ section, onUpdate, onClose }) {
               placeholder="Nombre|Reseña|5" />
           </div>
         )}
+
+        {type === 'promotions' && (() => {
+          let promos = []
+          try {
+            const bid = localStorage.getItem('shopyfi_active_branch')
+            if (bid) {
+              const bData = localStorage.getItem(`shopyfi_b_${bid}_campaigns`)
+              if (bData) promos = JSON.parse(bData)
+            }
+            if (promos.length === 0) promos = JSON.parse(localStorage.getItem('shopyfi_campaigns') || '[]')
+          } catch {}
+          const active = promos.filter(p => p.status === 'active')
+          return (
+            <>
+              <div>
+                <span className="text-xs text-gray-500 block mb-2">Promociones activas ({active.length})</span>
+                {active.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {active.map(p => (
+                      <div key={p.id} className="flex items-center gap-2 bg-gray-50 rounded-lg px-2.5 py-2 border border-gray-100">
+                        {p.image && <img src={p.image} alt="" className="w-8 h-8 rounded object-cover flex-shrink-0" />}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-gray-700 truncate">{p.name}</p>
+                          {p.link && <p className="text-[10px] text-blue-500 truncate">🔗 {p.link}</p>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                    <p className="text-xs text-amber-700">No hay promociones activas. Ve a Marketing → Promociones para crear una.</p>
+                  </div>
+                )}
+              </div>
+              <label className="block">
+                <span className="text-xs text-gray-500">Estilo</span>
+                <select value={config.style || 'cards'} onChange={e => update('style', e.target.value)}
+                  className="mt-1 w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-400">
+                  <option value="cards">Tarjetas con imagen</option>
+                  <option value="compact">Compacto (lista)</option>
+                  <option value="banner">Banner destacado</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs text-gray-500">Título de la sección</span>
+                <input value={config.title || ''} onChange={e => update('title', e.target.value)}
+                  className="mt-1 w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-400"
+                  placeholder="Ej: Ofertas especiales" />
+              </label>
+              <p className="text-[10px] text-gray-400">Las promociones se crean en Marketing. Al hacer clic, el cliente ve la página de la promo.</p>
+            </>
+          )
+        })()}
 
         {(type === 'hero' || type === 'separator') && (
           <p className="text-xs text-gray-400">Este bloque se configura desde el personalizador de tema.</p>
