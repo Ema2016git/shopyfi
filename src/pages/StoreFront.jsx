@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Package, Loader2 } from 'lucide-react'
 import { getProducts, collections } from '../data/products'
 import ProductCard from '../components/ProductCard'
+import TrendingProducts from '../components/TrendingProducts'
 import { loadPublicStore } from '../lib/sync'
 
 function getTheme() {
@@ -399,6 +400,7 @@ export default function StoreFront() {
           {renderCategories()}
           {renderPromotions()}
           {renderProducts()}
+          <TrendingProducts />
           {hasBanner && renderBanner()}
           {renderDownloads()}
           {renderNewsletter()}

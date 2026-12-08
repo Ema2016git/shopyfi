@@ -21,6 +21,16 @@ export default function ProductPage() {
   const product = products.find(p => String(p.id) === id)
   const { addItem } = useCart()
 
+  // Track product views for trending
+  useEffect(() => {
+    if (!product) return
+    try {
+      const views = JSON.parse(localStorage.getItem('shopyfi_product_views') || '{}')
+      views[product.id] = (views[product.id] || 0) + 1
+      localStorage.setItem('shopyfi_product_views', JSON.stringify(views))
+    } catch {}
+  }, [product?.id])
+
   const [mainImage, setMainImage] = useState(0)
   const [selectedSize, setSelectedSize] = useState('')
   const [selectedColor, setSelectedColor] = useState('')

@@ -13,6 +13,7 @@ import {
 import StoreBuilder from '../components/StoreBuilder'
 import ImageUploader from '../components/ImageUploader'
 import AdminAssistant from '../components/AdminAssistant'
+import AdminAIManager from '../components/AdminAIManager'
 import { uploadFile } from '../lib/upload'
 import {
   getBranches, saveBranches, getActiveBranchId, setActiveBranchId,
@@ -844,6 +845,9 @@ export default function Admin() {
           {/* ===== HOME ===== */}
           {activeNav === 'home' && (
             <>
+              <div className="max-w-[800px]">
+                <AdminAIManager onNavigate={(nav) => setActiveNav(nav)} />
+              </div>
               <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden mb-4 max-w-[800px]">
                 <button onClick={() => setSetupOpen(!setupOpen)} className="w-full px-5 py-4 flex items-center justify-between hover:bg-gray-50/50 transition-colors">
                   <div>
