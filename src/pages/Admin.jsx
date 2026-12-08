@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import StoreBuilder from '../components/StoreBuilder'
 import ImageUploader from '../components/ImageUploader'
+import AdminAssistant from '../components/AdminAssistant'
 import { uploadFile } from '../lib/upload'
 import {
   getBranches, saveBranches, getActiveBranchId, setActiveBranchId,
@@ -2718,6 +2719,7 @@ export default function Admin() {
 
         </main>
       </div>
+      <AdminAssistant />
     </div>
   )
 }
