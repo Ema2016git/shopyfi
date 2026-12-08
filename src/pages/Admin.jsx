@@ -1113,8 +1113,61 @@ export default function Admin() {
                       </div>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
-                      <textarea value={productForm.description} onChange={e => setProductForm({...productForm, description: e.target.value})} rows={3} placeholder="Describe tu producto..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent resize-none" />
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-sm font-medium text-gray-700">Descripción</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!productForm.name) { alert('Primero escribe el nombre del producto'); return }
+                            const name = productForm.name
+                            const cat = productForm.category || 'General'
+                            const price = productForm.price ? `$${productForm.price}` : ''
+
+                            const templates = {
+                              Ropa: [
+                                `${name} hecho a mano con crochet, con materiales suaves y de alta calidad. Perfecto para cualquier ocasión.`,
+                                `Hermoso ${name.toLowerCase()} tejido a mano con amor. Cada pieza es única, elaborada con hilos de primera calidad.`,
+                                `${name} artesanal de crochet. Suave al tacto, cómodo y con un diseño original. Hecho con dedicación en Mérida, México.`,
+                              ],
+                              Accesorios: [
+                                `${name} tejido a mano con crochet. Un accesorio único que complementa cualquier outfit. Hecho con materiales resistentes y colores vibrantes.`,
+                                `Lindo ${name.toLowerCase()} de crochet, elaborado artesanalmente. Ligero, resistente y perfecto para regalar o regalarte.`,
+                                `${name} hecho a mano con técnica de crochet. Cada pieza es especial y tiene pequeñas variaciones que la hacen única.`,
+                              ],
+                              Hogar: [
+                                `${name} tejido a mano para decorar tu hogar con estilo artesanal. Hecho con materiales duraderos y colores que combinan con cualquier espacio.`,
+                                `Dale un toque especial a tu hogar con este ${name.toLowerCase()} de crochet. Elaborado a mano con materiales de calidad.`,
+                                `${name} artesanal de crochet. Un detalle único para tu hogar, hecho con amor y dedicación en cada puntada.`,
+                              ],
+                              Juguetes: [
+                                `Adorable ${name.toLowerCase()} amigurumi tejido a mano con crochet. Seguro para niños, suave y lleno de personalidad. Un regalo perfecto.`,
+                                `${name} de amigurumi hecho a mano. Cada puntada está cuidadosamente tejida para crear un compañero único y especial.`,
+                                `Tierno ${name.toLowerCase()} de crochet estilo amigurumi. Hecho con relleno hipoalergénico y ojos de seguridad. Ideal para bebés y niños.`,
+                              ],
+                            }
+
+                            const catTemplates = templates[cat] || templates.Accesorios
+                            const random = catTemplates[Math.floor(Math.random() * catTemplates.length)]
+
+                            const extras = []
+                            extras.push('\n\n✨ Características:')
+                            extras.push('• Hecho 100% a mano con crochet')
+                            extras.push('• Materiales de alta calidad')
+                            extras.push('• Pieza única artesanal')
+                            if (cat === 'Ropa') extras.push('• Lavado a mano recomendado')
+                            if (cat === 'Juguetes') extras.push('• Seguro para niños')
+                            if (cat === 'Hogar') extras.push('• Fácil de limpiar')
+                            extras.push('• Hecho en Mérida, México 🇲🇽')
+
+                            setProductForm({...productForm, description: random + extras.join('\n')})
+                          }}
+                          className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
+                        >
+                          ✨ Generar descripción
+                        </button>
+                      </div>
+                      <textarea value={productForm.description} onChange={e => setProductForm({...productForm, description: e.target.value})} rows={4} placeholder="Describe tu producto o haz clic en 'Generar descripción'..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent resize-none" />
+                      {productForm.description && <p className="text-[10px] text-gray-400 mt-1">💡 Puedes editar la descripción generada a tu gusto.</p>}
                     </div>
                     <ImageUploader
                       label="Imagen del producto"
