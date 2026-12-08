@@ -54,6 +54,28 @@ export default function CartDrawer() {
     saveOrderToCloud(order).then(() => {
       clearCart()
       setStep('done')
+      // Send confirmation email to customer
+      try {
+        const emailjs = JSON.parse(localStorage.getItem('shopyfi_emailjs') || '{}')
+        if (emailjs.publicKey && emailjs.serviceId && emailjs.templateId && customerInfo.email) {
+          const itemsList = order.items.map(i => `• ${i.name} x${i.qty} — $${(i.price * i.qty).toLocaleString()}`).join('\n')
+          fetch('https://api.emailjs.com/api/v1.0/email/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              service_id: emailjs.serviceId,
+              template_id: emailjs.templateId,
+              user_id: emailjs.publicKey,
+              template_params: {
+                to_email: customerInfo.email,
+                to_name: customerInfo.name,
+                subject: `✅ Pedido confirmado — ${storeName}`,
+                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}\n\n💰 Total: $${total.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n¡Gracias por tu compra!\n${storeName}`,
+              },
+            }),
+          }).catch(() => {})
+        }
+      } catch {}
     })
   }
 

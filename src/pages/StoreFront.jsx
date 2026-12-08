@@ -357,10 +357,19 @@ export default function StoreFront() {
   )
 
   const renderTestimonials = (cfg) => {
-    const items = (cfg?.items || 'María|Excelente calidad|5\nCarlos|Me encantó|5').split('\n').map(line => {
-      const [name, text, stars] = line.split('|')
-      return { name, text, stars: Number(stars) || 5 }
-    })
+    let items = []
+    try {
+      const bid = localStorage.getItem('shopyfi_active_branch')
+      const key = bid ? `shopyfi_b_${bid}_testimonials` : 'shopyfi_testimonials'
+      const saved = localStorage.getItem(key) || localStorage.getItem('shopyfi_testimonials')
+      if (saved) items = JSON.parse(saved)
+    } catch {}
+    if (items.length === 0) {
+      items = (cfg?.items || 'María|Excelente calidad|5\nCarlos|Me encantó|5').split('\n').map(line => {
+        const [name, text, stars] = line.split('|')
+        return { name, text, stars: Number(stars) || 5 }
+      })
+    }
     return (
       <section key="testimonials" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
         <h3 className="text-2xl font-bold text-gray-900 mb-8 text-center">Lo que dicen nuestros clientes</h3>

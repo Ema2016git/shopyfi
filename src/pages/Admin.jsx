@@ -195,6 +195,14 @@ export default function Admin() {
   const [uploadingPdf, setUploadingPdf] = useState(false)
   const [dragOverPdf, setDragOverPdf] = useState(false)
 
+  // Testimonials
+  const [testimonials, setTestimonials] = useState(() => branchGet('testimonials', [
+    { id: 1, name: 'María', text: 'Excelente calidad', stars: 5 },
+    { id: 2, name: 'Carlos', text: 'Me encantó', stars: 5 },
+  ]))
+  const [showTestimonialForm, setShowTestimonialForm] = useState(false)
+  const [testimonialForm, setTestimonialForm] = useState({ name: '', text: '', stars: 5 })
+
   // Orders
   const [adminOrders, setAdminOrders] = useState(() => {
     try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]') } catch { return [] }
@@ -2585,6 +2593,80 @@ export default function Admin() {
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Testimonios */}
+              <div className="mt-6">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                    ⭐ Testimonios de clientes
+                    <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-normal">{testimonials.length}</span>
+                  </h2>
+                  <button onClick={() => setShowTestimonialForm(!showTestimonialForm)} className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                    <Plus size={12} /> Agregar
+                  </button>
+                </div>
+
+                {showTestimonialForm && (
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4 mb-3 space-y-3">
+                    <input
+                      value={testimonialForm.name}
+                      onChange={e => setTestimonialForm({...testimonialForm, name: e.target.value})}
+                      placeholder="Nombre del cliente"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                    />
+                    <input
+                      value={testimonialForm.text}
+                      onChange={e => setTestimonialForm({...testimonialForm, text: e.target.value})}
+                      placeholder="Su opinión (ej: Me encantó el amigurumi)"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                    />
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-500">Estrellas:</span>
+                      {[1,2,3,4,5].map(s => (
+                        <button key={s} onClick={() => setTestimonialForm({...testimonialForm, stars: s})} className={`text-lg ${s <= testimonialForm.stars ? 'text-yellow-400' : 'text-gray-300'}`}>★</button>
+                      ))}
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <button onClick={() => { setShowTestimonialForm(false); setTestimonialForm({ name: '', text: '', stars: 5 }) }} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Cancelar</button>
+                      <button
+                        onClick={() => {
+                          if (!testimonialForm.name || !testimonialForm.text) return
+                          const updated = [...testimonials, { id: Date.now(), ...testimonialForm }]
+                          setTestimonials(updated)
+                          branchSet('testimonials', updated)
+                          localStorage.setItem('shopyfi_testimonials', JSON.stringify(updated))
+                          setTestimonialForm({ name: '', text: '', stars: 5 })
+                          setShowTestimonialForm(false)
+                          cloudSync()
+                        }}
+                        disabled={!testimonialForm.name || !testimonialForm.text}
+                        className="text-xs px-3 py-1.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg font-medium"
+                      >Guardar</button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {testimonials.map(t => (
+                    <div key={t.id} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-3 flex items-center gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex gap-0.5 mb-0.5">{Array.from({ length: t.stars || 5 }, (_, s) => <span key={s} className="text-yellow-400 text-xs">★</span>)}</div>
+                        <p className="text-sm text-gray-700">"{t.text}"</p>
+                        <p className="text-xs text-gray-500 font-medium mt-0.5">— {t.name}</p>
+                      </div>
+                      <button onClick={() => {
+                        const updated = testimonials.filter(x => x.id !== t.id)
+                        setTestimonials(updated)
+                        branchSet('testimonials', updated)
+                        localStorage.setItem('shopyfi_testimonials', JSON.stringify(updated))
+                        cloudSync()
+                      }} className="text-gray-300 hover:text-red-500 transition-colors flex-shrink-0">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}

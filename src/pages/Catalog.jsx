@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { SlidersHorizontal, ChevronDown, X, Loader2 } from 'lucide-react'
+import { SlidersHorizontal, ChevronDown, X, Loader2, Search } from 'lucide-react'
 import { getProducts } from '../data/products'
 import ProductCard from '../components/ProductCard'
 import { loadPublicStore } from '../lib/sync'
@@ -18,6 +18,7 @@ export default function Catalog() {
   const catParam = searchParams.get('cat') || 'Todo'
   const [category, setCategory] = useState(catParam)
   const [sort, setSort] = useState('featured')
+  const [searchQuery, setSearchQuery] = useState('')
   const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
   const [products, setProducts] = useState(() => getProducts())
 
@@ -43,6 +44,10 @@ export default function Catalog() {
   }
 
   let filtered = category === 'Todo' ? products : products.filter(p => p.category === category)
+  if (searchQuery.trim()) {
+    const q = searchQuery.toLowerCase()
+    filtered = filtered.filter(p => p.name.toLowerCase().includes(q) || (p.description && p.description.toLowerCase().includes(q)))
+  }
 
   if (sort === 'price-asc') filtered = [...filtered].sort((a, b) => a.price - b.price)
   if (sort === 'price-desc') filtered = [...filtered].sort((a, b) => b.price - a.price)
@@ -55,6 +60,23 @@ export default function Catalog() {
           {category === 'Todo' ? 'Todos los productos' : category}
         </h1>
         <p className="text-sm text-gray-500 mt-1">{filtered.length} productos</p>
+      </div>
+
+      {/* Search */}
+      <div className="relative mb-6">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Buscar productos..."
+          className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green focus:border-transparent"
+        />
+        {searchQuery && (
+          <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       {/* Filters bar */}
