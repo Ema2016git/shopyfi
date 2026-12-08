@@ -179,7 +179,7 @@ export default function Admin() {
   // Marketing campaigns
   const [campaigns, setCampaigns] = useState(() => branchGet('campaigns', []))
   const [showCampaignForm, setShowCampaignForm] = useState(false)
-  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '', images: [], pdfs: [] })
+  const [campaignForm, setCampaignForm] = useState({ name: '', type: 'social', description: '', status: 'active', image: '', images: [], pdfs: [], link: '', linkLabel: '' })
   const [marketingTab, setMarketingTab] = useState('promos')
   const [subscribers, setSubscribers] = useState(() => branchGet('subscribers', []))
   const [emailjsKeys, setEmailjsKeys] = useState(() => {
@@ -467,12 +467,12 @@ export default function Admin() {
 
   const handleSaveCampaign = () => {
     if (!campaignForm.name) return
-    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, images: campaignForm.images || [], pdfs: campaignForm.pdfs || [], status: campaignForm.status, createdAt: new Date().toISOString() }
+    const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, images: campaignForm.images || [], pdfs: campaignForm.pdfs || [], link: campaignForm.link || '', linkLabel: campaignForm.linkLabel || '', status: campaignForm.status, createdAt: new Date().toISOString() }
     const updated = [...campaigns, newCampaign]
     setCampaigns(updated)
     branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
-    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '', images: [], pdfs: [] })
+    setCampaignForm({ name: '', type: 'social', description: '', status: 'active', image: '', images: [], pdfs: [], link: '', linkLabel: '' })
     setShowCampaignForm(false)
     cloudSync()
     alert('✅ Promoción creada')
@@ -2157,6 +2157,12 @@ export default function Admin() {
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Descripción</label>
                       <textarea value={campaignForm.description} onChange={e => setCampaignForm({...campaignForm, description: e.target.value})} rows={3} placeholder="Describe tu promoción..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none" />
+                    </div>
+                    <div className="border border-gray-200 rounded-lg p-4 bg-gray-50/50">
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">🔗 Link de la promoción (opcional)</label>
+                      <input type="url" value={campaignForm.link} onChange={e => setCampaignForm({...campaignForm, link: e.target.value})} placeholder="https://mpago.la/tu-link o https://wa.me/..." className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green mb-2" />
+                      <input type="text" value={campaignForm.linkLabel} onChange={e => setCampaignForm({...campaignForm, linkLabel: e.target.value})} placeholder="Texto del botón (ej: ¡Comprar ahora!)" className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                      <p className="text-[10px] text-gray-400 mt-1.5">Agrega un link de Mercado Pago, WhatsApp, o cualquier URL. Aparecerá como botón en la promo.</p>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Portada</label>

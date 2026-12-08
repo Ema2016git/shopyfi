@@ -170,58 +170,32 @@ export default function StoreFront() {
     <section key="promotions" className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
       <div className="space-y-6">
         {promotions.map(promo => (
-          <div key={promo.id} className="rounded-2xl overflow-hidden border border-gray-100 shadow-sm">
+          <Link key={promo.id} to={`/tienda/promo/${promo.id}`} className="block rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
             {promo.image && (
-              <Link to="/tienda/catalogo" className="block relative h-48 sm:h-64 group">
+              <div className="block relative h-48 sm:h-64 group">
                 <img src={promo.image} alt={promo.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 <div className="absolute inset-0 bg-black/40 group-hover:bg-black/30 transition-colors" />
                 <div className="absolute inset-0 flex items-end p-5">
                   <div className="text-white">
                     <h3 className="text-xl font-bold">{promo.name}</h3>
+                    <p className="text-xs text-white/70 mt-1">Ver promoción →</p>
                   </div>
                 </div>
-              </Link>
+              </div>
             )}
             {!promo.image && (
               <div className="p-5 rounded-t-2xl" style={{ backgroundColor: primaryColor }}>
                 <h3 className="text-xl font-bold text-white">{promo.name}</h3>
+                <p className="text-xs text-white/70 mt-1">Ver promoción →</p>
               </div>
             )}
-            {(promo.description || (promo.images && promo.images.length > 0)) && (
+            {promo.description && (
               <div className="bg-white p-5">
-                {promo.description && <div className="text-sm text-gray-700 mb-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(promo.description) }} />}
-                {promo.images && promo.images.length > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {promo.images.map((img, i) => (
-                      <img key={i} src={img} alt="" className="w-full h-40 object-cover rounded-xl" />
-                    ))}
-                  </div>
-                )}
-                {promo.pdfs && promo.pdfs.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {promo.pdfs.map((pdf, i) => (
-                      <a
-                        key={i}
-                        href={pdf.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-2 bg-red-50 hover:bg-red-100 border border-red-100 rounded-xl px-4 py-2.5 transition-colors group"
-                      >
-                        <span className="text-xl">📕</span>
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">{pdf.name}</p>
-                          {pdf.size && <p className="text-[10px] text-gray-400">{pdf.size} • PDF</p>}
-                        </div>
-                        <span className="text-xs font-medium ml-2 px-2 py-1 rounded-lg text-white" style={{ backgroundColor: primaryColor }}>
-                          Descargar
-                        </span>
-                      </a>
-                    ))}
-                  </div>
-                )}
+                <div className="text-sm text-gray-700 leading-relaxed line-clamp-3" dangerouslySetInnerHTML={{ __html: renderMarkdown(promo.description) }} />
+                <p className="text-xs font-medium mt-2" style={{ color: primaryColor }}>Ver detalles →</p>
               </div>
             )}
-          </div>
+          </Link>
         ))}
       </div>
     </section>

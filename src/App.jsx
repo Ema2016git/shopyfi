@@ -23,6 +23,7 @@ import StoreAssistant from './components/StoreAssistant'
 import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
+import PromoPage from './pages/PromoPage'
 import Checkout from './pages/Checkout'
 
 // Admin
@@ -91,6 +92,7 @@ export default function App() {
                 <Route path="/" element={<StoreFront />} />
                 <Route path="/catalogo" element={<Catalog />} />
                 <Route path="/producto/:id" element={<ProductPage />} />
+                <Route path="/promo/:id" element={<PromoPage />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
               <StoreFooter />
