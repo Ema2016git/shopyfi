@@ -17,6 +17,7 @@ import StartTrial from './pages/StartTrial'
 import StoreNav from './components/StoreNav'
 import StoreFooter from './components/StoreFooter'
 import CartDrawer from './components/CartDrawer'
+import WhatsAppButton from './components/WhatsAppButton'
 import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
@@ -84,6 +85,7 @@ export default function App() {
                 <Route path="*" element={<NotFound />} />
               </Routes>
               <StoreFooter />
+              <WhatsAppButton />
             </div>
           } />
 

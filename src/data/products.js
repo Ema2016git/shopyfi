@@ -14,7 +14,7 @@ export function getProducts() {
       name: p.name,
       price: Number(p.price),
       comparePrice: p.comparePrice || null,
-      images: (p.images && p.images.length > 0) ? p.images : (p.image ? [p.image] : ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&h=400&fit=crop']),
+      images: (p.images && p.images.length > 0) ? p.images : (p.image ? [p.image] : ['https://images.unsplash.com/photo-1582131503261-fca1d1c0589f?w=400&h=400&fit=crop']),
       category: p.category || 'General',
       badge: p.badge || null,
       sizes: p.sizes || [],

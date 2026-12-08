@@ -120,6 +120,7 @@ export default function Admin() {
   const [showProductForm, setShowProductForm] = useState(false)
   const [productForm, setProductForm] = useState({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
   const [productSaved, setProductSaved] = useState(false)
+  const [editingProductId, setEditingProductId] = useState(null)
 
   // Settings state
   const [settingsView, setSettingsView] = useState(null)
@@ -327,24 +328,56 @@ export default function Admin() {
 
   const handleSaveProduct = () => {
     if (!productForm.name || !productForm.price) return
-    const newProduct = {
-      id: Date.now() + Math.random().toString(36).slice(2, 6),
-      name: productForm.name,
-      price: Number(productForm.price),
-      stock: productForm.stock ? Number(productForm.stock) : null,
-      description: productForm.description,
-      category: productForm.category,
-      image: productForm.image || `https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&h=400&fit=crop`,
-      customizable: productForm.customizable,
-      customLabel: productForm.customLabel || 'Escribe tu personalización',
-      createdAt: new Date().toISOString(),
+    if (editingProductId) {
+      // Update existing product
+      setAdminProducts(prev => prev.map(p => p.id === editingProductId ? {
+        ...p,
+        name: productForm.name,
+        price: Number(productForm.price),
+        stock: productForm.stock !== '' ? Number(productForm.stock) : null,
+        description: productForm.description,
+        category: productForm.category,
+        image: productForm.image || p.image,
+        customizable: productForm.customizable,
+        customLabel: productForm.customLabel || 'Escribe tu personalización',
+      } : p))
+      setEditingProductId(null)
+    } else {
+      // Create new product
+      const newProduct = {
+        id: Date.now() + Math.random().toString(36).slice(2, 6),
+        name: productForm.name,
+        price: Number(productForm.price),
+        stock: productForm.stock !== '' ? Number(productForm.stock) : null,
+        description: productForm.description,
+        category: productForm.category,
+        image: productForm.image || `https://images.unsplash.com/photo-1582131503261-fca1d1c0589f?w=400&h=400&fit=crop`,
+        customizable: productForm.customizable,
+        customLabel: productForm.customLabel || 'Escribe tu personalización',
+        createdAt: new Date().toISOString(),
+      }
+      setAdminProducts(prev => [...prev, newProduct])
     }
-    setAdminProducts(prev => [...prev, newProduct])
     setProductForm({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
     setShowProductForm(false)
     setProductSaved(true)
     markDone('product')
     setTimeout(() => setProductSaved(false), 2000)
+  }
+
+  const handleEditProduct = (p) => {
+    setEditingProductId(p.id)
+    setProductForm({
+      name: p.name,
+      price: p.price,
+      stock: p.stock !== null && p.stock !== undefined ? String(p.stock) : '',
+      description: p.description || '',
+      category: p.category || 'Ropa',
+      image: p.image || '',
+      customizable: p.customizable || false,
+      customLabel: p.customLabel || '',
+    })
+    setShowProductForm(true)
   }
 
   const handleDeleteProduct = (id) => {
@@ -1019,8 +1052,8 @@ export default function Admin() {
               {showProductForm ? (
                 <>
                   <div className="flex items-center gap-3 mb-4">
-                    <button onClick={() => setShowProductForm(false)} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
-                    <h1 className="text-xl font-semibold text-gray-900">Agregar producto</h1>
+                    <button onClick={() => { setShowProductForm(false); setEditingProductId(null); setProductForm({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' }) }} className="text-gray-500 hover:text-gray-700"><ArrowLeft size={20} /></button>
+                    <h1 className="text-xl font-semibold text-gray-900">{editingProductId ? 'Editar producto' : 'Agregar producto'}</h1>
                   </div>
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-6 space-y-5">
                     <div>
@@ -1074,9 +1107,9 @@ export default function Admin() {
                       )}
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
-                      <button onClick={() => setShowProductForm(false)} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
+                      <button onClick={() => { setShowProductForm(false); setEditingProductId(null); setProductForm({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' }) }} className="px-4 py-2.5 border border-gray-200 rounded-lg text-sm hover:bg-gray-50">Cancelar</button>
                       <button onClick={handleSaveProduct} disabled={!productForm.name || !productForm.price} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors">
-                        Guardar producto
+                        {editingProductId ? 'Guardar cambios' : 'Guardar producto'}
                       </button>
                     </div>
                   </div>
@@ -1153,9 +1186,14 @@ export default function Admin() {
                               </td>
                               <td className="px-5 py-3 text-sm text-gray-900 text-right font-medium">${p.price}</td>
                               <td className="px-5 py-3">
-                                <button onClick={() => handleDeleteProduct(p.id)} className="text-gray-400 hover:text-red-500 transition-colors">
-                                  <Trash2 size={14} />
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  <button onClick={() => handleEditProduct(p)} className="text-gray-400 hover:text-shopify-green transition-colors" title="Editar">
+                                    <Edit2 size={14} />
+                                  </button>
+                                  <button onClick={() => handleDeleteProduct(p.id)} className="text-gray-400 hover:text-red-500 transition-colors" title="Eliminar">
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))}
