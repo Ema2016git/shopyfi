@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Minus, Plus, ShoppingBag, Truck, RotateCcw, Shield, ChevronRight, Star, Loader2 } from 'lucide-react'
+import { Minus, Plus, ShoppingBag, Truck, RotateCcw, Shield, ChevronRight, Star, Loader2, Share2, Copy, Check } from 'lucide-react'
 import { getProducts } from '../data/products'
 import { useCart } from '../context/CartContext'
 import ProductCard from '../components/ProductCard'
@@ -27,6 +27,7 @@ export default function ProductPage() {
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
   const [customText, setCustomText] = useState('')
+  const [linkCopied, setLinkCopied] = useState(false)
 
   if (!product) {
     return (
@@ -64,6 +65,7 @@ export default function ProductPage() {
               src={product.images[mainImage]}
               alt={product.name}
               className="w-full h-full object-cover"
+              onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1582131503261-fca1d1c0589f?w=600&h=600&fit=crop'; e.target.onerror = null }}
             />
           </div>
           {product.images.length > 1 && (
@@ -228,6 +230,39 @@ export default function ProductPage() {
                 <Icon size={16} className="text-gray-400 flex-shrink-0" /> {text}
               </div>
             ))}
+          </div>
+
+          {/* Share */}
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <p className="text-xs text-gray-400 mb-2 flex items-center gap-1"><Share2 size={12} /> Compartir</p>
+            <div className="flex gap-2">
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`¡Mira esto! ${product.name} — $${product.price} 🧶\n${window.location.href}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs bg-[#25D366] text-white px-3 py-1.5 rounded-lg hover:opacity-90 transition-opacity"
+              >
+                WhatsApp
+              </a>
+              <a
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(window.location.href)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs bg-[#1877F2] text-white px-3 py-1.5 rounded-lg hover:opacity-90 transition-opacity"
+              >
+                Facebook
+              </a>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(window.location.href)
+                  setLinkCopied(true)
+                  setTimeout(() => setLinkCopied(false), 2000)
+                }}
+                className="text-xs bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-1"
+              >
+                {linkCopied ? <><Check size={12} /> Copiado</> : <><Copy size={12} /> Copiar link</>}
+              </button>
+            </div>
           </div>
         </div>
       </div>

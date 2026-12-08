@@ -18,6 +18,7 @@ import StoreNav from './components/StoreNav'
 import StoreFooter from './components/StoreFooter'
 import CartDrawer from './components/CartDrawer'
 import WhatsAppButton from './components/WhatsAppButton'
+import BackToTop from './components/BackToTop'
 import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
@@ -28,6 +29,12 @@ import AdminPin from './pages/AdminPin'
 import Admin from './pages/Admin'
 
 import NotFound from './pages/NotFound'
+
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  return null
+}
 
 function PageTitle() {
   const { pathname } = useLocation()
@@ -65,6 +72,7 @@ export default function App() {
   return (
     <CartProvider>
       <Router>
+        <ScrollToTop />
         <PageTitle />
         <Routes>
           {/* Admin */}
@@ -86,6 +94,7 @@ export default function App() {
               </Routes>
               <StoreFooter />
               <WhatsAppButton />
+              <BackToTop />
             </div>
           } />
 

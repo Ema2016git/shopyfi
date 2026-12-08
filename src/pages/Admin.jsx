@@ -894,10 +894,10 @@ export default function Admin() {
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
                   {[
-                    { label: 'Ventas totales', value: '$0.00' },
-                    { label: 'Sesiones de tienda', value: '0' },
-                    { label: 'Pedidos', value: '0' },
-                    { label: 'Tasa de conversión', value: '0%' },
+                    { label: 'Ventas totales', value: `$${adminOrders.reduce((s, o) => s + (o.total || 0), 0).toLocaleString()}` },
+                    { label: 'Productos', value: String(adminProducts.length) },
+                    { label: 'Pedidos', value: String(adminOrders.length) },
+                    { label: 'Suscriptores', value: String(subscribers.length) },
                   ].map((stat) => (
                     <div key={stat.label} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4">
                       <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
@@ -908,11 +908,29 @@ export default function Admin() {
 
                 <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
                   <h3 className="text-sm font-semibold text-gray-900 mb-4">Actividad reciente</h3>
-                  <div className="text-center py-8">
-                    <ShoppingCart size={20} className="text-gray-400 mx-auto mb-3" />
-                    <p className="text-sm text-gray-500">No hay actividad para mostrar</p>
-                    <p className="text-xs text-gray-400 mt-1">Cuando recibas pedidos, aparecerán aquí.</p>
-                  </div>
+                  {adminOrders.length > 0 ? (
+                    <div className="space-y-3">
+                      {adminOrders.slice(0, 5).map(o => (
+                        <div key={o.id} className="flex items-center gap-3 py-2 border-b border-gray-50 last:border-0">
+                          <div className="w-8 h-8 bg-shopify-green/10 rounded-lg flex items-center justify-center text-shopify-green">
+                            <ShoppingCart size={14} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-medium text-gray-900">{o.customer?.name || 'Cliente'} — #{o.id}</p>
+                            <p className="text-[10px] text-gray-400">{o.items?.map(i => i.name).join(', ')}</p>
+                          </div>
+                          <span className="text-xs font-semibold text-gray-900">${(o.total || 0).toLocaleString()}</span>
+                        </div>
+                      ))}
+                      <button onClick={() => setActiveNav('orders')} className="text-xs text-shopify-green font-medium hover:underline">Ver todos los pedidos →</button>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8">
+                      <ShoppingCart size={20} className="text-gray-400 mx-auto mb-3" />
+                      <p className="text-sm text-gray-500">No hay actividad para mostrar</p>
+                      <p className="text-xs text-gray-400 mt-1">Cuando recibas pedidos, aparecerán aquí.</p>
+                    </div>
+                  )}
                 </div>
 
                 {/* QR Code de la tienda */}
