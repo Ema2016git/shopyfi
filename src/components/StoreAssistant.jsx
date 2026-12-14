@@ -26,6 +26,8 @@ function getStoreData() {
 function findAnswer(input) {
   const q = input.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   const { products, payments, storeName, shipping } = getStoreData()
+  // "q" has no accents, so compare against product names without accents too
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
   // Greeting
   if (/^(hola|hi|hey|buenos|buenas|que tal|ola)/.test(q)) {
@@ -41,9 +43,9 @@ function findAnswer(input) {
 
   // Price / cost
   if (/precio|cuesta|cuanto|costo|vale/.test(q)) {
-    const mentioned = products.find(p => q.includes(p.name.toLowerCase()))
+    const mentioned = products.find(p => p.name && q.includes(norm(p.name)))
     if (mentioned) {
-      return `${mentioned.name} tiene un precio de $${mentioned.price} MXN${mentioned.stock !== null ? ` (quedan ${mentioned.stock})` : ''}. ¿Te gustaría agregarlo a tu carrito?`
+      return `${mentioned.name} tiene un precio de $${mentioned.price} MXN${mentioned.stock !== null && mentioned.stock !== undefined ? ` (quedan ${mentioned.stock})` : ''}. ¿Te gustaría agregarlo a tu carrito?`
     }
     if (products.length > 0) {
       const min = Math.min(...products.map(p => p.price))
@@ -76,10 +78,10 @@ function findAnswer(input) {
 
   // Stock
   if (/stock|disponib|hay|queda|agotado/.test(q)) {
-    const mentioned = products.find(p => q.includes(p.name.toLowerCase()))
+    const mentioned = products.find(p => p.name && q.includes(norm(p.name)))
     if (mentioned) {
       if (mentioned.stock === 0) return `Lo siento, ${mentioned.name} está agotado por el momento. Te recomendamos suscribirte al newsletter para enterarte cuando vuelva a estar disponible.`
-      if (mentioned.stock !== null) return `${mentioned.name} tiene ${mentioned.stock} unidades disponibles. ¡No te quedes sin el tuyo!`
+      if (mentioned.stock !== null && mentioned.stock !== undefined) return `${mentioned.name} tiene ${mentioned.stock} unidades disponibles. ¡No te quedes sin el tuyo!`
       return `${mentioned.name} está disponible. ¿Te gustaría agregarlo a tu carrito?`
     }
     return 'Puedes ver la disponibilidad de cada producto en su página. Los que dicen "Agotado" no están disponibles por el momento.'

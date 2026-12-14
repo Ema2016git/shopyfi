@@ -10,7 +10,7 @@ export default function StoreNav() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const { count, setIsOpen } = useCart()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
 
   const [storeName, setStoreName] = useState(() => localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
@@ -53,10 +53,11 @@ export default function StoreNav() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()
-    if (searchQuery.trim()) {
+    const q = searchQuery.trim()
+    if (q) {
       setSearchOpen(false)
       setSearchQuery('')
-      navigate('/tienda/catalogo')
+      navigate(`/tienda/catalogo?q=${encodeURIComponent(q)}`)
     }
   }
 
@@ -92,7 +93,9 @@ export default function StoreNav() {
                 key={label}
                 to={to}
                 className={`text-[13px] font-medium transition-colors ${
-                  pathname === to || (to.includes('?') && pathname === '/tienda/catalogo') ? 'text-gray-900' : 'text-gray-500 hover:text-gray-900'
+                  (to.includes('?')
+                    ? pathname + decodeURIComponent(search) === to
+                    : pathname === to && !(to === '/tienda/catalogo' && search.includes('cat='))) ? 'text-gray-900' : 'text-gray-500 hover:text-gray-900'
                 }`}
               >
                 {label}

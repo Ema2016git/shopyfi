@@ -1,5 +1,18 @@
+import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, ShoppingBag, Share2 } from 'lucide-react'
+import { ArrowLeft, ExternalLink, ShoppingBag, Share2, Loader2 } from 'lucide-react'
+import { loadPublicStore } from '../lib/sync'
+
+function getTheme() {
+  try {
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) {
+      const bData = localStorage.getItem(`shopyfi_b_${bid}_theme`)
+      if (bData) return JSON.parse(bData) || {}
+    }
+    return JSON.parse(localStorage.getItem('shopyfi_theme') || 'null') || {}
+  } catch { return {} }
+}
 
 function getPromotions() {
   try {
@@ -14,7 +27,8 @@ function getPromotions() {
 
 function renderMarkdown(text) {
   if (!text) return ''
-  return text
+  return String(text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/\n/g, '<br/>')
@@ -22,13 +36,27 @@ function renderMarkdown(text) {
 
 export default function PromoPage() {
   const { id } = useParams()
+  // Someone opening a shared promo link has no local data yet: wait for the cloud
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    loadPublicStore().then(() => setReady(true))
+  }, [])
+
   const promotions = getPromotions()
   const promo = promotions.find(p => String(p.id) === id)
 
   const storeName = localStorage.getItem('shopyfi_store_name') || 'Tienda'
-  const themeRaw = localStorage.getItem('shopyfi_theme')
-  const t = themeRaw ? JSON.parse(themeRaw) : {}
+  const t = getTheme()
   const primaryColor = t.primaryColor || '#008060'
+
+  if (!promo && !ready) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="animate-spin text-gray-400" size={32} />
+      </div>
+    )
+  }
 
   if (!promo) {
     return (
@@ -46,9 +74,9 @@ export default function PromoPage() {
   const handleShare = () => {
     const url = window.location.href
     if (navigator.share) {
-      navigator.share({ title: promo.name, text: promo.description || `¡Mira esta promoción de ${storeName}!`, url })
+      navigator.share({ title: promo.name, text: promo.description || `¡Mira esta promoción de ${storeName}!`, url }).catch(() => {})
     } else {
-      navigator.clipboard.writeText(url)
+      navigator.clipboard?.writeText(url)
       alert('¡Link copiado!')
     }
   }

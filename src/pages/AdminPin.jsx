@@ -32,8 +32,16 @@ export default function AdminPin({ onUnlock }) {
       return
     }
     // Always try cloud — works for new devices AND verifies PIN
-    const loaded = await loadStoreByPin(fullPin)
+    let loaded = false
+    try {
+      loaded = await loadStoreByPin(fullPin)
+    } catch (e) {
+      // Network error: don't leave the screen stuck on "Verificando..."
+      console.warn('PIN check failed:', e)
+    }
     if (loaded) {
+      // The PIN was just verified against the cloud: don't ask for it again after reloading
+      sessionStorage.setItem('admin_unlocked', 'true')
       setTimeout(() => { window.location.reload() }, 300)
       return
     }

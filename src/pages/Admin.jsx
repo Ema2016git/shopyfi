@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
-import { syncToCloud, pullFromCloud } from '../lib/sync'
-import { loadOrdersFromCloud } from '../lib/orders'
+import { syncToCloud, pullFromCloud, getSyncError } from '../lib/sync'
+import { loadOrdersFromCloud, updateOrderStatusInCloud, deleteOrderFromCloud } from '../lib/orders'
 import {
   Home, Package, ShoppingCart, Users, BarChart3, Megaphone,
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
@@ -19,7 +19,7 @@ import { uploadFile } from '../lib/upload'
 import {
   getBranches, saveBranches, getActiveBranchId, setActiveBranchId,
   getActiveBranch, createBranch, updateBranch, deleteBranch,
-  migrateToFirstBranch, branchKey, branchGet, branchSet,
+  migrateToFirstBranch, branchKey, branchGet, branchSet, BRANCH_KEYS,
 } from '../lib/branches'
 
 const NAV_ITEMS = [
@@ -79,6 +79,9 @@ export default function Admin() {
     setSubscribers(branchGetFor(id, 'subscribers', []))
     setDownloads(branchGetFor(id, 'downloads', []))
     setPaymentMethods(branchGetFor(id, 'payments', null) || defaultPayments)
+    setTestimonials(branchGetFor(id, 'testimonials', []))
+    // The active branch is what visitors see: publish the change
+    cloudSync()
   }
 
   function branchGetFor(bId, baseName, fallback) {
@@ -102,6 +105,7 @@ export default function Admin() {
     updateBranch(editingBranch.id, { name: editingBranch.name, location: editingBranch.location })
     setBranches(getBranches())
     setEditingBranch(null)
+    cloudSync()
   }
 
   const handleDeleteBranch = (id) => {
@@ -233,7 +237,12 @@ export default function Admin() {
   })
   const [qrCopied, setQrCopied] = useState(false)
 
-  const cloudSync = useCallback(() => { syncToCloud().catch(() => {}) }, [])
+  // Shown as a red banner: otherwise a failed sync goes unnoticed and
+  // each device ends up showing different products
+  const [syncError, setSyncError] = useState('')
+  const cloudSync = useCallback(() => {
+    syncToCloud().catch(() => {}).finally(() => setSyncError(getSyncError()))
+  }, [])
 
   // On mount: pull latest data from cloud, then reload all states
   useEffect(() => {
@@ -253,12 +262,16 @@ export default function Admin() {
         setSubscribers(bg('subscribers', []))
         setDownloads(bg('downloads', []))
         setPaymentMethods(bg('payments', null) || defaultPayments)
+        setTestimonials(prev => bg('testimonials', prev))
         setBranches(getBranches())
+        _setActiveBranchId(bid)
+        try { setSocials(JSON.parse(localStorage.getItem('shopyfi_socials') || '{}')) } catch {}
       }
       // Load orders from cloud
       loadOrdersFromCloud().then(orders => {
         setAdminOrders(orders)
       })
+      setSyncError(getSyncError())
       setAdminReady(true)
     })
   }, [])
@@ -282,11 +295,11 @@ export default function Admin() {
 
   const handleExportData = () => {
     const data = {}
-    const keys = ['shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products', 'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery', 'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns', 'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_branches', 'shopyfi_active_branch']
+    const keys = ['shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products', 'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery', 'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns', 'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_sections', 'shopyfi_payments', 'shopyfi_socials', 'shopyfi_testimonials', 'shopyfi_subscribers', 'shopyfi_emailjs', 'shopyfi_orders']
     keys.forEach(k => { const v = localStorage.getItem(k); if (v) data[k] = v })
     // Include branch-specific data
     branches.forEach(b => {
-      ['admin_products', 'theme', 'sections', 'campaigns', 'discounts', 'shipping', 'delivery', 'subscribers', 'setup_done'].forEach(baseName => {
+      BRANCH_KEYS.forEach(baseName => {
         const key = `shopyfi_b_${b.id}_${baseName}`
         const v = localStorage.getItem(key)
         if (v) data[key] = v
@@ -420,6 +433,7 @@ export default function Admin() {
     setShippingRates(updated)
     branchSet('shipping', updated)
     localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+    cloudSync()
     setShippingForm({ name: '', time: '', price: '' })
     setShowShippingForm(false)
     setShippingSaved(true)
@@ -431,26 +445,30 @@ export default function Admin() {
     setShippingRates(updated)
     branchSet('shipping', updated)
     localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+    cloudSync()
   }
 
   const handleToggleDelivery = (key) => {
     const updated = { ...deliveryOptions, [key]: !deliveryOptions[key] }
     setDeliveryOptions(updated)
     branchSet('delivery', updated)
+    cloudSync()
   }
 
   const handleToggleNotification = (key) => {
     const updated = { ...notifications, [key]: !notifications[key] }
     setNotifications(updated)
     localStorage.setItem('shopyfi_notifications', JSON.stringify(updated))
+    cloudSync()
   }
 
   const handleSaveDiscount = () => {
     if (!discountForm.code || !discountForm.value) return
-    const newDiscount = { id: Date.now(), code: discountForm.code.toUpperCase(), type: discountForm.type, value: Number(discountForm.value), minPurchase: Number(discountForm.minPurchase) || 0, active: true, createdAt: new Date().toISOString() }
+    const newDiscount = { id: Date.now(), code: discountForm.code.trim().toUpperCase(), type: discountForm.type, value: Number(discountForm.value), minPurchase: Number(discountForm.minPurchase) || 0, active: true, createdAt: new Date().toISOString() }
     const updated = [...discounts, newDiscount]
     setDiscounts(updated)
     branchSet('discounts', updated)
+    cloudSync()
     setDiscountForm({ code: '', type: 'percent', value: '', minPurchase: '' })
     setShowDiscountForm(false)
   }
@@ -459,12 +477,14 @@ export default function Admin() {
     const updated = discounts.filter(d => d.id !== id)
     setDiscounts(updated)
     branchSet('discounts', updated)
+    cloudSync()
   }
 
   const handleToggleDiscount = (id) => {
     const updated = discounts.map(d => d.id === id ? { ...d, active: !d.active } : d)
     setDiscounts(updated)
     branchSet('discounts', updated)
+    cloudSync()
   }
 
   const handleSaveCampaign = () => {
@@ -485,6 +505,7 @@ export default function Admin() {
     setCampaigns(updated)
     branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
+    cloudSync()
   }
 
   const handleUploadPdf = async (file) => {
@@ -842,6 +863,15 @@ export default function Admin() {
         </header>
 
         <main className="flex-1 px-4 sm:px-8 pb-8 overflow-auto">
+          {syncError && (
+            <div className="max-w-[800px] mb-4 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 flex items-start gap-3">
+              <span className="text-lg leading-none">⚠️</span>
+              <p className="text-sm flex-1">{syncError}</p>
+              <button onClick={() => window.location.reload()} className="text-xs font-semibold bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg flex-shrink-0">
+                Recargar
+              </button>
+            </div>
+          )}
 
           {/* ===== HOME ===== */}
           {activeNav === 'home' && (
@@ -900,7 +930,7 @@ export default function Admin() {
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
                   {[
-                    { label: 'Ventas totales', value: `$${adminOrders.reduce((s, o) => s + (o.total || 0), 0).toLocaleString()}` },
+                    { label: 'Ventas totales', value: `$${adminOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + (Number(o.total) || 0), 0).toLocaleString()}` },
                     { label: 'Productos', value: String(adminProducts.length) },
                     { label: 'Pedidos', value: String(adminOrders.length) },
                     { label: 'Suscriptores', value: String(subscribers.length) },
@@ -1307,15 +1337,23 @@ export default function Admin() {
               loadOrdersFromCloud().then(o => setAdminOrders(o))
             }
             const updateOrderStatus = (orderId, newStatus) => {
+              const order = orders.find(o => o.id === orderId)
+              if (!order) return
               const updated = orders.map(o => o.id === orderId ? { ...o, status: newStatus } : o)
               setAdminOrders(updated)
-              localStorage.setItem('shopyfi_orders', JSON.stringify(updated))
+              // Save in the cloud too, otherwise the next refresh brings the old status back
+              updateOrderStatusInCloud(order, newStatus).then(ok => {
+                if (!ok) alert('No se pudo guardar el estado del pedido en la nube. Revisa tu conexión e intenta de nuevo.')
+              })
             }
             const deleteOrder = (orderId) => {
               if (!confirm('¿Eliminar este pedido?')) return
               const updated = orders.filter(o => o.id !== orderId)
               setAdminOrders(updated)
-              localStorage.setItem('shopyfi_orders', JSON.stringify(updated))
+              // Remove it in the cloud too, otherwise the order comes back on the next refresh
+              deleteOrderFromCloud(orderId).then(ok => {
+                if (!ok) alert('No se pudo eliminar el pedido en la nube. Revisa tu conexión e intenta de nuevo.')
+              })
             }
             const pendingCount = orders.filter(o => o.status === 'pending_payment' || o.status === 'pending').length
             const getPaymentLabel = (pm) => {
@@ -2419,6 +2457,7 @@ export default function Admin() {
                                   const updated = subscribers.filter((_, j) => j !== i)
                                   setSubscribers(updated)
                                   branchSet('subscribers', updated)
+                                  cloudSync()
                                 }}
                                 className="text-gray-300 hover:text-red-500 transition-colors"
                               >

@@ -36,7 +36,11 @@ export default function TrendingProducts() {
   const [trending, setTrending] = useState([])
   const products = getProducts()
   const primaryColor = (() => {
-    try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}').primaryColor || '#008060' } catch { return '#008060' }
+    try {
+      const bid = localStorage.getItem('shopyfi_active_branch')
+      const raw = (bid && localStorage.getItem(`shopyfi_b_${bid}_theme`)) || localStorage.getItem('shopyfi_theme') || '{}'
+      return (JSON.parse(raw) || {}).primaryColor || '#008060'
+    } catch { return '#008060' }
   })()
 
   useEffect(() => {
@@ -47,11 +51,13 @@ export default function TrendingProducts() {
     // Count purchases from orders
     orders.forEach(order => {
       const items = order.items || order.cart || []
+      if (order.status === 'cancelled') return
       items.forEach(item => {
-        const id = item.id || item.productId
+        // Older orders only stored the product name, so fall back to matching by name
+        const id = item.id || item.productId || products.find(p => p.name === item.name)?.id
         if (id) {
           if (!productScores[id]) productScores[id] = { purchases: 0, views: 0 }
-          productScores[id].purchases += (item.quantity || 1)
+          productScores[id].purchases += Number(item.qty || item.quantity) || 1
         }
       })
     })

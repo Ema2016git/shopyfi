@@ -44,7 +44,8 @@ function getDownloads() {
 
 function renderMarkdown(text) {
   if (!text) return ''
-  return text
+  return String(text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/\n/g, '<br/>')
@@ -103,8 +104,11 @@ export default function StoreFront() {
   } catch {}
   // Remove duplicate section types (e.g. products appearing twice)
   if (sections && Array.isArray(sections) && sections.length > 0) {
+    // Free blocks (text, image, separator) can be used as many times as wanted
+    const repeatable = ['text', 'image', 'separator']
     const seen = new Set()
     sections = sections.filter(s => {
+      if (repeatable.includes(s.type)) return true
       const key = s.type || s.id
       if (seen.has(key)) return false
       seen.add(key)

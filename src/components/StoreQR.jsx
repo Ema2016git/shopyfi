@@ -7,7 +7,7 @@ function generateQRUrl(text, size = 300) {
 
 export default function StoreQR() {
   const [copied, setCopied] = useState(false)
-  const storeUrl = 'https://shopyfy-zeta.vercel.app/tienda'
+  const storeUrl = `${window.location.origin}/tienda`
   const qrUrl = generateQRUrl(storeUrl, 400)
 
   const handleCopy = () => {

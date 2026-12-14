@@ -31,14 +31,19 @@ function getDefaultSections() {
 
 function loadSections() {
   try {
-    const raw = localStorage.getItem('shopyfi_sections')
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    const raw = (bid && localStorage.getItem(`shopyfi_b_${bid}_sections`)) || localStorage.getItem('shopyfi_sections')
     if (raw) return JSON.parse(raw)
   } catch {}
   return getDefaultSections()
 }
 
 function getTheme() {
-  try { return JSON.parse(localStorage.getItem('shopyfi_theme') || '{}') } catch { return {} }
+  try {
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    const raw = (bid && localStorage.getItem(`shopyfi_b_${bid}_theme`)) || localStorage.getItem('shopyfi_theme') || '{}'
+    return JSON.parse(raw) || {}
+  } catch { return {} }
 }
 
 function SectionPreview({ section, theme }) {
@@ -400,6 +405,9 @@ export default function StoreBuilder({ onSave }) {
 
   const handleSave = () => {
     localStorage.setItem('shopyfi_sections', JSON.stringify(sections))
+    // The storefront reads the branch copy first: keep it up to date too
+    const bid = localStorage.getItem('shopyfi_active_branch')
+    if (bid) localStorage.setItem(`shopyfi_b_${bid}_sections`, JSON.stringify(sections))
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
     if (onSave) onSave()

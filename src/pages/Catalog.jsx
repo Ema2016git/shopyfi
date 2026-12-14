@@ -5,7 +5,7 @@ import { getProducts } from '../data/products'
 import ProductCard from '../components/ProductCard'
 import { loadPublicStore } from '../lib/sync'
 
-const CATEGORIES = ['Todo', 'Ropa', 'Accesorios', 'Hogar']
+const BASE_CATEGORIES = ['Ropa', 'Accesorios', 'Hogar']
 const SORT_OPTIONS = [
   { value: 'featured', label: 'Destacados' },
   { value: 'price-asc', label: 'Precio: menor a mayor' },
@@ -18,7 +18,8 @@ export default function Catalog() {
   const catParam = searchParams.get('cat') || 'Todo'
   const [category, setCategory] = useState(catParam)
   const [sort, setSort] = useState('featured')
-  const [searchQuery, setSearchQuery] = useState('')
+  const qParam = searchParams.get('q') || ''
+  const [searchQuery, setSearchQuery] = useState(qParam)
   const [ready, setReady] = useState(() => !!localStorage.getItem('shopyfi_admin_products'))
   const [products, setProducts] = useState(() => getProducts())
 
@@ -32,6 +33,14 @@ export default function Catalog() {
   useEffect(() => {
     setCategory(catParam)
   }, [catParam])
+
+  // Search coming from the top bar (/tienda/catalogo?q=...)
+  useEffect(() => {
+    setSearchQuery(qParam)
+  }, [qParam])
+
+  // Show every category that actually has products (e.g. "Electrónica", "Otro")
+  const CATEGORIES = ['Todo', ...new Set([...BASE_CATEGORIES, ...products.map(p => p.category).filter(Boolean)])]
 
   const handleCat = (c) => {
     setCategory(c)
@@ -52,6 +61,14 @@ export default function Catalog() {
   if (sort === 'price-asc') filtered = [...filtered].sort((a, b) => a.price - b.price)
   if (sort === 'price-desc') filtered = [...filtered].sort((a, b) => b.price - a.price)
   if (sort === 'name') filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name))
+
+  if (!ready && products.length === 0) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="animate-spin text-gray-400" size={32} />
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -115,7 +132,7 @@ export default function Catalog() {
 
       {filtered.length === 0 ? (
         <div className="text-center py-20">
-          <p className="text-gray-500">No hay productos en esta categoría.</p>
+          <p className="text-gray-500">{searchQuery.trim() ? 'No se encontraron productos para tu búsqueda.' : 'No hay productos en esta categoría.'}</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">

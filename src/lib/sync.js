@@ -6,6 +6,61 @@ function getStoreId() {
 }
 
 let hasPulled = false
+let lastSyncError = '' // '' = everything fine
+
+/** Message of the last sync problem ('' when the cloud is up to date). */
+export function getSyncError() {
+  return lastSyncError
+}
+
+const PRIVATE_KEYS = ['shopyfi_admin_pin', 'shopyfi_security_q', 'shopyfi_security_a']
+
+function writeKeys(parsed, skipPrivate) {
+  Object.entries(parsed).forEach(([k, v]) => {
+    if (skipPrivate && PRIVATE_KEYS.includes(k)) return
+    if (typeof v !== 'string') return
+    // Only touch what changed: rewriting big values needlessly can hit the storage limit
+    if (localStorage.getItem(k) !== v) localStorage.setItem(k, v)
+  })
+}
+
+/** Free space: drop data of branches that no longer exist in the cloud. */
+function purgeStaleBranchData(parsed) {
+  let ids = []
+  try { ids = JSON.parse(parsed.shopyfi_branches || '[]').map(b => b.id) } catch {}
+  Object.keys(localStorage).forEach(k => {
+    const m = k.match(/^shopyfi_b_([^_]+)_/)
+    if (m && !ids.includes(m[1])) localStorage.removeItem(k)
+  })
+}
+
+/**
+ * Copy the cloud data into localStorage.
+ * If the browser storage is full, the copy used to stop half way and the device
+ * kept showing a mix of old and new data. Now it frees space and tries again.
+ */
+function applyCloudData(parsed, { skipPrivate = false } = {}) {
+  try {
+    writeKeys(parsed, skipPrivate)
+    return true
+  } catch (e) {
+    console.warn('[sync] Storage full, cleaning old data and retrying:', e?.name)
+    try {
+      purgeStaleBranchData(parsed)
+      localStorage.removeItem('shopyfi_product_views')
+      // Remove the big values first so the new ones fit
+      Object.keys(parsed).forEach(k => {
+        if (skipPrivate && PRIVATE_KEYS.includes(k)) return
+        if (localStorage.getItem(k) !== parsed[k]) localStorage.removeItem(k)
+      })
+      writeKeys(parsed, skipPrivate)
+      return true
+    } catch (e2) {
+      console.warn('[sync] Could not store cloud data:', e2)
+      return false
+    }
+  }
+}
 
 /**
  * Pull latest data from cloud. Call when admin opens.
@@ -22,18 +77,30 @@ export async function pullFromCloud() {
       .eq('id', storeId)
       .single()
 
-    if (error || !row) { hasPulled = true; return false }
+    // PGRST116 = the store is not in the cloud yet (brand new store): nothing to pull
+    if (error && error.code === 'PGRST116') { hasPulled = true; lastSyncError = ''; return false }
+    if (error || !row) {
+      // Could not read the cloud (no connection, etc.). Do NOT allow pushing:
+      // this device may hold old data and would overwrite the newer cloud copy.
+      console.warn('[sync] Pull failed:', error?.message)
+      lastSyncError = 'No se pudo leer la tienda desde la nube. Revisa tu conexión y recarga la página; mientras tanto los cambios no se publican.'
+      return false
+    }
 
     const parsed = JSON.parse(row.data)
     // Restore ALL keys from cloud
-    Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
+    if (!applyCloudData(parsed)) {
+      lastSyncError = 'El almacenamiento de este navegador está lleno y no se pudo cargar la tienda completa. Borra los datos del sitio y vuelve a entrar con tu PIN.'
+      return false
+    }
     localStorage.setItem('shopyfi_cloud_time', row.updated_at)
     hasPulled = true
+    lastSyncError = ''
     console.log('[sync] Pulled from cloud OK')
     return true
   } catch (e) {
     console.warn('[sync] Pull failed:', e)
-    hasPulled = true
+    lastSyncError = 'No se pudo leer la tienda desde la nube. Revisa tu conexión y recarga la página; mientras tanto los cambios no se publican.'
     return false
   }
 }
@@ -83,12 +150,15 @@ export async function syncToCloud() {
 
     if (error) {
       console.warn('[sync] Push failed:', error.message)
+      lastSyncError = 'No se pudieron guardar los cambios en la nube, así que tus clientes todavía no los ven. Revisa tu conexión e inténtalo de nuevo.'
     } else {
       localStorage.setItem('shopyfi_cloud_time', now)
+      lastSyncError = ''
       console.log('[sync] Pushed to cloud OK')
     }
   } catch (e) {
     console.warn('[sync] Push error:', e)
+    lastSyncError = 'No se pudieron guardar los cambios en la nube, así que tus clientes todavía no los ven. Revisa tu conexión e inténtalo de nuevo.'
   }
 }
 
@@ -109,7 +179,7 @@ export async function loadStoreByPin(pin) {
 
   try {
     const parsed = JSON.parse(row.data)
-    Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, v))
+    if (!applyCloudData(parsed)) return false
     localStorage.setItem('shopyfi_cloud_time', row.updated_at)
     hasPulled = true
     return true
@@ -122,15 +192,31 @@ export async function loadStoreByPin(pin) {
  * Load store data for public visitors (storefront).
  * ALWAYS fetches fresh data from Supabase, no caching.
  */
-export async function loadPublicStore() {
+let publicLoadPromise = null
+
+export function loadPublicStore() {
+  // Several components ask for the store at the same time (nav, page...).
+  // Share a single request instead of hitting Supabase once per component.
+  if (!publicLoadPromise) {
+    publicLoadPromise = fetchPublicStore().finally(() => {
+      setTimeout(() => { publicLoadPromise = null }, 2000)
+    })
+  }
+  return publicLoadPromise
+}
+
+async function fetchPublicStore() {
   if (!isSupabaseReady()) {
     return !!localStorage.getItem('shopyfi_admin_products')
   }
 
   try {
+    // Orders live in the same table (id = "order_..."). Exclude them, otherwise
+    // the most recent order would be loaded as if it were the store.
     const { data: rows, error } = await supabase
       .from('stores')
       .select('data')
+      .not('id', 'like', 'order_%')
       .order('updated_at', { ascending: false })
       .limit(1)
 
@@ -140,12 +226,11 @@ export async function loadPublicStore() {
     }
 
     const parsed = JSON.parse(rows[0].data)
-    // Restore ALL keys — not just a subset
-    Object.entries(parsed).forEach(([k, v]) => {
-      // Don't overwrite PIN or security on visitor devices
-      if (k === 'shopyfi_admin_pin' || k === 'shopyfi_security_q' || k === 'shopyfi_security_a') return
-      localStorage.setItem(k, v)
-    })
+    // Restore ALL keys — not just a subset.
+    // Don't overwrite PIN or security on visitor devices.
+    if (!applyCloudData(parsed, { skipPrivate: true })) {
+      return !!localStorage.getItem('shopyfi_admin_products')
+    }
 
     console.log('[sync] Public store loaded OK')
     return true

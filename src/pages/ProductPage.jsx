@@ -42,6 +42,25 @@ export default function ProductPage() {
   const [customText, setCustomText] = useState('')
   const [linkCopied, setLinkCopied] = useState(false)
 
+  // Going from one product to another keeps this component mounted: reset the choices
+  useEffect(() => {
+    setMainImage(0)
+    setSelectedSize('')
+    setSelectedColor('')
+    setQty(1)
+    setCustomText('')
+    setAdded(false)
+  }, [id])
+
+  // Someone opening a shared product link has no local data yet: wait for the cloud
+  if (!product && !ready) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="animate-spin text-gray-400" size={32} />
+      </div>
+    )
+  }
+
   if (!product) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 text-center">
@@ -51,7 +70,11 @@ export default function ProductPage() {
     )
   }
 
+  const soldOut = product.stock === 0 || !product.inStock
+  const maxQty = product.stock !== null && product.stock !== undefined ? product.stock : Infinity
+
   const handleAdd = () => {
+    if (soldOut) return
     addItem(product, qty, selectedSize, selectedColor, customText)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
@@ -75,7 +98,7 @@ export default function ProductPage() {
         <div>
           <div className="aspect-square bg-gray-100 rounded-xl overflow-hidden mb-3">
             <img
-              src={product.images[mainImage]}
+              src={product.images[mainImage] || product.images[0]}
               alt={product.name}
               className="w-full h-full object-cover"
               onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1582131503261-fca1d1c0589f?w=600&h=600&fit=crop'; e.target.onerror = null }}
@@ -214,21 +237,21 @@ export default function ProductPage() {
                 <Minus size={14} />
               </button>
               <span className="w-10 text-center text-sm font-medium">{qty}</span>
-              <button onClick={() => setQty(qty + 1)} className="w-10 h-11 flex items-center justify-center hover:bg-gray-50">
+              <button onClick={() => setQty(Math.min(maxQty, qty + 1))} disabled={qty >= maxQty} className="w-10 h-11 flex items-center justify-center hover:bg-gray-50">
                 <Plus size={14} />
               </button>
             </div>
             <button
               onClick={handleAdd}
-              disabled={product.stock === 0}
+              disabled={soldOut}
               className={`flex-1 font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2 ${
-                product.stock === 0
+                soldOut
                   ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                   : 'bg-shopify-green hover:bg-shopify-green-hover text-white'
               }`}
             >
               <ShoppingBag size={16} />
-              {product.stock === 0 ? 'Agotado' : added ? '¡Agregado!' : 'Agregar al carrito'}
+              {soldOut ? 'Agotado' : added ? '¡Agregado!' : 'Agregar al carrito'}
             </button>
             <WishlistButton productId={product.id} size={20} className="border border-gray-200 !p-2.5 !rounded-lg" />
           </div>

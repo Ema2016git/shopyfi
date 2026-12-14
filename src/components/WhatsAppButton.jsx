@@ -10,8 +10,8 @@ export default function WhatsAppButton() {
       try {
         const s = JSON.parse(localStorage.getItem('shopyfi_socials') || '{}')
         if (s.whatsapp) {
-          const match = s.whatsapp.match(/[\d]+/)
-          if (match) setPhone(match[0])
+          // Keep every digit ("+52 999 123 4567" -> "529991234567"), not just the first group
+          setPhone(String(s.whatsapp).replace(/\D/g, ''))
           setShow(true)
         } else {
           setShow(false)
