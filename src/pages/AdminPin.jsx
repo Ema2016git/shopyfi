@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Zap, ShieldCheck, ArrowLeft, KeyRound, Check, Copy } from 'lucide-react'
 import { loadStoreByPin } from '../lib/sync'
+import { getStaff, setSessionRole, findStoreByStaffPin } from '../lib/staff'
 
 export default function AdminPin({ onUnlock }) {
   const navigate = useNavigate()
@@ -28,6 +29,15 @@ export default function AdminPin({ onUnlock }) {
     setLoading(true)
     // If we have a local PIN, check against it
     if (correctPin && fullPin === correctPin) {
+      setSessionRole('owner')
+      setTimeout(() => onUnlock(), 400)
+      return
+    }
+    // A staff member of this store (the panel checks again with the cloud
+    // right after opening, in case the owner removed them)
+    const localStaff = correctPin ? getStaff().find(s => s.pin === fullPin) : null
+    if (localStaff) {
+      setSessionRole(localStaff.id)
       setTimeout(() => onUnlock(), 400)
       return
     }
@@ -35,6 +45,16 @@ export default function AdminPin({ onUnlock }) {
     let loaded = false
     try {
       loaded = await loadStoreByPin(fullPin)
+      if (loaded) {
+        setSessionRole('owner')
+      } else {
+        // Not a store PIN: maybe the PIN of someone invited to a store
+        const storePin = await findStoreByStaffPin(fullPin)
+        if (storePin && await loadStoreByPin(storePin)) {
+          const member = getStaff().find(s => s.pin === fullPin)
+          if (member) { setSessionRole(member.id); loaded = true }
+        }
+      }
     } catch (e) {
       // Network error: don't leave the screen stuck on "Verificando..."
       console.warn('PIN check failed:', e)

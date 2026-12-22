@@ -1,7 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { syncToCloud, pullFromCloud, getSyncError } from '../lib/sync'
-import { loadOrdersFromCloud, updateOrderStatusInCloud, deleteOrderFromCloud } from '../lib/orders'
+import { loadOrdersFromCloud, updateOrderInCloud, deleteOrderFromCloud } from '../lib/orders'
+import { loadSubscribers, deleteSubscriber } from '../lib/subscribers'
+import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
+import { getStaff, inviteStaff, removeStaff, isOwnerSession, getSessionStaff, clearSessionRole } from '../lib/staff'
 import {
   Home, Package, ShoppingCart, Users, BarChart3, Megaphone,
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
@@ -72,14 +75,15 @@ export default function Admin() {
     setAdminProducts(branchGetFor(id, 'admin_products', []))
     setSetupDone(branchGetFor(id, 'setup_done', []))
     setTheme(branchGetFor(id, 'theme', null) || defaultTheme)
-    setShippingRates(branchGetFor(id, 'shipping', null) || defaultShipping)
-    setDeliveryOptions(branchGetFor(id, 'delivery', null) || { pickup: false, local: false })
+    setShippingRates(getShippingRates(id))
+    setDeliveryOptions(getDeliveryOptions(id))
     setDiscounts(branchGetFor(id, 'discounts', []))
     setCampaigns(branchGetFor(id, 'campaigns', []))
-    setSubscribers(branchGetFor(id, 'subscribers', []))
+    setSubscribers(mergeCloudSubscribers(id) || branchGetFor(id, 'subscribers', []))
     setDownloads(branchGetFor(id, 'downloads', []))
     setPaymentMethods(branchGetFor(id, 'payments', null) || defaultPayments)
     setTestimonials(branchGetFor(id, 'testimonials', []))
+    setAdminOrders(reserveStockForOrders(adminOrders))
     // The active branch is what visitors see: publish the change
     cloudSync()
   }
@@ -154,16 +158,12 @@ export default function Admin() {
   const [themeSaved, setThemeSaved] = useState(false)
 
   // Shipping state
-  const defaultShipping = [
-    { id: 1, name: 'Envío estándar', time: '3-5 días hábiles', price: 99 },
-    { id: 2, name: 'Envío express', time: '1-2 días hábiles', price: 199 },
-    { id: 3, name: 'Envío gratis (+$499)', time: '3-5 días hábiles', price: 0 },
-  ]
-  const [shippingRates, setShippingRates] = useState(() => branchGet('shipping', null) || defaultShipping)
+  // Same source as the checkout (lib/shipping), so both always agree
+  const [shippingRates, setShippingRates] = useState(() => getShippingRates(getActiveBranchId()))
   const [showShippingForm, setShowShippingForm] = useState(false)
   const [shippingForm, setShippingForm] = useState({ name: '', time: '', price: '' })
   const [shippingSaved, setShippingSaved] = useState(false)
-  const [deliveryOptions, setDeliveryOptions] = useState(() => branchGet('delivery', null) || { pickup: false, local: false })
+  const [deliveryOptions, setDeliveryOptions] = useState(() => getDeliveryOptions(getActiveBranchId()))
 
   // Notifications state
   const [notifications, setNotifications] = useState(() => {
@@ -244,10 +244,135 @@ export default function Admin() {
     syncToCloud().catch(() => {}).finally(() => setSyncError(getSyncError()))
   }, [])
 
+  // ── Stock ──
+  // Add (sign = 1) or remove (sign = -1) the units of an order from the inventory.
+  // Products without a stock number are unlimited and stay untouched.
+  const adjustStock = (products, items, sign) => products.map(p => {
+    const qty = (items || [])
+      .filter(it => it.id ? String(it.id) === String(p.id) : it.name === p.name)
+      .reduce((s, it) => s + (Number(it.qty) || 1), 0)
+    if (!qty || p.stock === null || p.stock === undefined) return p
+    return { ...p, stock: Math.max(0, Number(p.stock) + sign * qty) }
+  })
+  // branchId = the branch the order was placed in. When it is not the branch on
+  // screen, its inventory is changed directly in storage.
+  const applyStock = (items, sign, branchId) => {
+    if (branchId && branchId !== getActiveBranchId() && getBranches().some(b => b.id === branchId)) {
+      const key = `shopyfi_b_${branchId}_admin_products`
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || '[]')
+        localStorage.setItem(key, JSON.stringify(adjustStock(list, items, sign)))
+        cloudSync()
+      } catch {}
+      return
+    }
+    setAdminProducts(prev => adjustStock(prev, items, sign))
+  }
+
+  // New orders arrive flagged "stockPending". The first time the panel sees one
+  // it marks the order in the cloud and, only once that worked, discounts the
+  // stock — so it is never counted twice and never marked without discounting.
+  const stockInFlight = useRef(new Set())  // orders being marked right now
+  const stockDone = useRef(new Map())      // order id -> was the stock discounted
+  const withStockDone = (orders) => orders.map(o =>
+    o.stockPending && stockDone.current.has(o.id)
+      ? { ...o, stockPending: false, stockApplied: stockDone.current.get(o.id) }
+      : o
+  )
+  const reserveStockForOrders = (orders) => {
+    if (getSyncError()) return withStockDone(orders) // products can't be published right now
+    const bid = getActiveBranchId()
+    orders
+      .filter(o => o.stockPending && (!o.branchId || o.branchId === bid) && !stockInFlight.current.has(o.id) && !stockDone.current.has(o.id))
+      .forEach(o => {
+        stockInFlight.current.add(o.id)
+        const applied = o.status !== 'cancelled'
+        updateOrderInCloud(o, { stockPending: false, stockApplied: applied }).then(ok => {
+          stockInFlight.current.delete(o.id)
+          if (!ok) return // still pending: the next refresh tries again
+          stockDone.current.set(o.id, applied)
+          if (applied) applyStock(o.items, -1, o.branchId)
+          setAdminOrders(prev => withStockDone(prev))
+        })
+      })
+    return withStockDone(orders)
+  }
+
+  // Newsletter subscribers that visitors saved in the cloud, merged into the
+  // list of the branch they subscribed in.
+  const cloudSubs = useRef([])
+  const mergeCloudSubscribers = (bid) => {
+    const known = getBranches().map(b => b.id)
+    const mine = cloudSubs.current
+      .filter(s => !s.branchId || s.branchId === bid || !known.includes(s.branchId))
+      .map(s => s.email)
+    if (mine.length === 0) return null
+    const merged = [...new Set([...branchGetFor(bid, 'subscribers', []), ...mine].map(e => String(e).trim().toLowerCase()))]
+    localStorage.setItem(bid ? `shopyfi_b_${bid}_subscribers` : 'shopyfi_subscribers', JSON.stringify(merged))
+    return merged
+  }
+
+  // ── Personal (staff) ──
+  const isOwner = isOwnerSession()
+  const [staff, setStaff] = useState(() => getStaff())
+  const [showInviteForm, setShowInviteForm] = useState(false)
+  const [inviteName, setInviteName] = useState('')
+  const [inviting, setInviting] = useState(false)
+  const [newStaffId, setNewStaffId] = useState(null) // just invited: show how to share the PIN
+  const [shownPins, setShownPins] = useState([])
+  const [copiedStaffId, setCopiedStaffId] = useState(null)
+
+  const staffMessage = (m) =>
+    `Hola ${m.name}, te invité a administrar ${storeName}. Entra a ${window.location.origin}/admin y escribe tu PIN: ${m.pin}`
+
+  const handleInviteStaff = async () => {
+    const name = inviteName.trim()
+    if (!name || inviting) return
+    setInviting(true)
+    const member = await inviteStaff(name)
+    setInviting(false)
+    if (!member) {
+      alert('No se pudo crear la invitación. Revisa tu conexión e inténtalo de nuevo.')
+      return
+    }
+    setStaff(getStaff())
+    setNewStaffId(member.id)
+    setShownPins(prev => [...prev, member.id])
+    setInviteName('')
+    setShowInviteForm(false)
+    cloudSync()
+  }
+
+  const handleRemoveStaff = async (member) => {
+    if (!confirm(`¿Quitar el acceso de ${member.name}? Su PIN dejará de funcionar.`)) return
+    const ok = await removeStaff(member.id)
+    if (!ok) {
+      alert('No se pudo quitar el acceso. Revisa tu conexión e inténtalo de nuevo.')
+      return
+    }
+    setStaff(getStaff())
+    cloudSync()
+  }
+
+  const copyStaffInvite = (member) => {
+    navigator.clipboard?.writeText(staffMessage(member)).catch(() => {})
+    setCopiedStaffId(member.id)
+    setTimeout(() => setCopiedStaffId(null), 2000)
+  }
+
   // On mount: pull latest data from cloud, then reload all states
   useEffect(() => {
     pullFromCloud().then(pulled => {
+      // Someone from the staff whose access the owner removed: close the panel
+      if (pulled && !isOwnerSession() && !getSessionStaff()) {
+        sessionStorage.removeItem('admin_unlocked')
+        clearSessionRole()
+        alert('Tu acceso a esta tienda fue retirado.')
+        window.location.href = '/'
+        return
+      }
       if (pulled) {
+        setStaff(getStaff())
         setStoreName(localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
         // Reload branch-specific data
         const bid = getActiveBranchId()
@@ -255,8 +380,8 @@ export default function Admin() {
         setAdminProducts(bg('admin_products', []))
         setSetupDone(bg('setup_done', []))
         setTheme(bg('theme', null) || defaultTheme)
-        setShippingRates(bg('shipping', null) || defaultShipping)
-        setDeliveryOptions(bg('delivery', null) || { pickup: false, local: false })
+        setShippingRates(getShippingRates(bid))
+        setDeliveryOptions(getDeliveryOptions(bid))
         setDiscounts(bg('discounts', []))
         setCampaigns(bg('campaigns', []))
         setSubscribers(bg('subscribers', []))
@@ -269,7 +394,13 @@ export default function Admin() {
       }
       // Load orders from cloud
       loadOrdersFromCloud().then(orders => {
-        setAdminOrders(orders)
+        setAdminOrders(reserveStockForOrders(orders))
+      })
+      // Newsletter subscribers are saved by visitors in the cloud: bring them in
+      loadSubscribers().then(list => {
+        cloudSubs.current = list
+        const merged = mergeCloudSubscribers(getActiveBranchId())
+        if (merged) setSubscribers(merged)
       })
       setSyncError(getSyncError())
       setAdminReady(true)
@@ -290,6 +421,7 @@ export default function Admin() {
 
   const handleLogout = () => {
     sessionStorage.removeItem('admin_unlocked')
+    clearSessionRole()
     navigate('/')
   }
 
@@ -428,7 +560,7 @@ export default function Admin() {
 
   const handleAddShippingRate = () => {
     if (!shippingForm.name) return
-    const newRate = { id: Date.now(), name: shippingForm.name, time: shippingForm.time || 'Sin especificar', price: Number(shippingForm.price) || 0 }
+    const newRate = { id: Date.now(), name: shippingForm.name, time: shippingForm.time || 'Sin especificar', price: Math.max(0, Number(shippingForm.price) || 0), minPurchase: Math.max(0, Number(shippingForm.minPurchase) || 0) }
     const updated = [...shippingRates, newRate]
     setShippingRates(updated)
     branchSet('shipping', updated)
@@ -601,6 +733,20 @@ export default function Admin() {
     }
     setSendingEmails(false)
   }
+
+  // ── Numbers derived from the orders (Clientes / Analíticas) ──
+  const validOrders = adminOrders.filter(o => o.status !== 'cancelled')
+  const salesTotal = validOrders.reduce((s, o) => s + (Number(o.total) || 0), 0)
+  const customerList = Object.values(validOrders.reduce((acc, o) => {
+    const c = o.customer || {}
+    const name = c.name || [c.firstName, c.lastName].filter(Boolean).join(' ')
+    const key = (c.email || c.phone || name || o.id).toString().trim().toLowerCase()
+    if (!acc[key]) acc[key] = { key, name, email: c.email || '', phone: c.phone || '', orders: 0, total: 0 }
+    acc[key].orders += 1
+    acc[key].total += Number(o.total) || 0
+    if (!acc[key].phone && c.phone) acc[key].phone = c.phone
+    return acc
+  }, {})).sort((a, b) => b.total - a.total)
 
   if (!adminReady) {
     return (
@@ -1334,25 +1480,44 @@ export default function Admin() {
           {activeNav === 'orders' && (() => {
             const orders = adminOrders
             const refreshOrders = () => {
-              loadOrdersFromCloud().then(o => setAdminOrders(o))
+              loadOrdersFromCloud().then(o => setAdminOrders(reserveStockForOrders(o)))
             }
             const updateOrderStatus = (orderId, newStatus) => {
               const order = orders.find(o => o.id === orderId)
               if (!order) return
-              const updated = orders.map(o => o.id === orderId ? { ...o, status: newStatus } : o)
-              setAdminOrders(updated)
+              // Its stock is being discounted this very moment: saving now would undo that mark
+              if (stockInFlight.current.has(orderId)) return
+              const changes = { status: newStatus }
+              // A cancelled order gives its units back to the inventory
+              const giveBack = newStatus === 'cancelled' && !!order.stockApplied
+              if (giveBack) changes.stockApplied = false
+              if (newStatus === 'cancelled' && order.stockPending) changes.stockPending = false
+              setAdminOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...changes } : o))
               // Save in the cloud too, otherwise the next refresh brings the old status back
-              updateOrderStatusInCloud(order, newStatus).then(ok => {
-                if (!ok) alert('No se pudo guardar el estado del pedido en la nube. Revisa tu conexión e intenta de nuevo.')
+              updateOrderInCloud(order, changes).then(ok => {
+                if (ok) {
+                  if (giveBack) applyStock(order.items, 1, order.branchId)
+                  return
+                }
+                // Not saved: show the order as it really is, stock untouched
+                setAdminOrders(prev => prev.map(o => o.id === orderId ? order : o))
+                alert('No se pudo guardar el estado del pedido en la nube. Revisa tu conexión e intenta de nuevo.')
               })
             }
             const deleteOrder = (orderId) => {
+              const order = orders.find(o => o.id === orderId)
+              if (!order || stockInFlight.current.has(orderId)) return
               if (!confirm('¿Eliminar este pedido?')) return
-              const updated = orders.filter(o => o.id !== orderId)
-              setAdminOrders(updated)
+              setAdminOrders(prev => prev.filter(o => o.id !== orderId))
               // Remove it in the cloud too, otherwise the order comes back on the next refresh
               deleteOrderFromCloud(orderId).then(ok => {
-                if (!ok) alert('No se pudo eliminar el pedido en la nube. Revisa tu conexión e intenta de nuevo.')
+                if (!ok) {
+                  setAdminOrders(prev => prev.some(o => o.id === orderId) ? prev : [order, ...prev])
+                  alert('No se pudo eliminar el pedido en la nube. Revisa tu conexión e intenta de nuevo.')
+                  return
+                }
+                // A deleted order that was never shipped gives its units back
+                if (order.stockApplied && order.status !== 'shipped') applyStock(order.items, 1, order.branchId)
               })
             }
             const pendingCount = orders.filter(o => o.status === 'pending_payment' || o.status === 'pending').length
@@ -1421,6 +1586,8 @@ export default function Admin() {
                             {it.customText && <span className="text-purple-500 ml-1">✏️ {it.customText}</span>}
                           </p>
                         ))}
+                        {o.discount?.amount > 0 && <p className="text-xs text-green-600">🏷️ Descuento {o.discount.code}: -${Number(o.discount.amount).toLocaleString()}</p>}
+                        {o.shipping && typeof o.shipping === 'object' && <p className="text-xs text-gray-500">🚚 {o.shipping.name}: {o.shipping.price > 0 ? `$${Number(o.shipping.price).toLocaleString()}` : 'Gratis'}</p>}
                         {o.customer?.notes && <p className="text-xs text-blue-500 mt-1">📝 {o.customer.notes}</p>}
                       </div>
                       {/* Action buttons */}
@@ -1463,12 +1630,32 @@ export default function Admin() {
           {/* ===== CUSTOMERS ===== */}
           {activeNav === 'customers' && (
             <div className="max-w-[800px]">
-              <h1 className="text-xl font-semibold text-gray-900 mb-4">Clientes</h1>
-              <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
-                <Users size={32} className="text-gray-300 mx-auto mb-3" />
-                <p className="text-sm font-medium text-gray-900 mb-1">Todo sobre tus clientes en un solo lugar</p>
-                <p className="text-xs text-gray-500 max-w-xs mx-auto">Administra la información de contacto, el historial de pedidos y más.</p>
-              </div>
+              <h1 className="text-xl font-semibold text-gray-900 mb-4">Clientes <span className="text-sm font-normal text-gray-400">({customerList.length})</span></h1>
+              {customerList.length === 0 ? (
+                <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm text-center py-16">
+                  <Users size={32} className="text-gray-300 mx-auto mb-3" />
+                  <p className="text-sm font-medium text-gray-900 mb-1">Todo sobre tus clientes en un solo lugar</p>
+                  <p className="text-xs text-gray-500 max-w-xs mx-auto">Aquí aparecerán las personas que hagan un pedido en tu tienda.</p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm divide-y divide-gray-50">
+                  {customerList.map(c => (
+                    <div key={c.key} className="px-4 py-3 flex items-center gap-3">
+                      <div className="w-9 h-9 bg-shopify-green/10 text-shopify-green rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0">
+                        {(c.name || c.email || '?').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">{c.name || 'Cliente'}</p>
+                        <p className="text-xs text-gray-500 truncate">{[c.email, c.phone].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <div className="text-right flex-shrink-0">
+                        <p className="text-sm font-semibold text-gray-900">${c.total.toLocaleString()}</p>
+                        <p className="text-[10px] text-gray-400">{c.orders} pedido{c.orders !== 1 ? 's' : ''}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1478,17 +1665,17 @@ export default function Admin() {
               <h1 className="text-xl font-semibold text-gray-900 mb-4">Analíticas</h1>
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                 {[
-                  { label: 'Ventas totales', value: '$0.00' },
-                  { label: 'Sesiones', value: '0' },
-                  { label: 'Visitantes que regresan', value: '0%' },
-                  { label: 'Valor promedio del pedido', value: '$0.00' },
-                  { label: 'Tasa de conversión', value: '0%' },
-                  { label: 'Pedidos totales', value: '0' },
+                  { label: 'Ventas totales', value: `$${salesTotal.toLocaleString()}`, note: 'Sin pedidos cancelados' },
+                  { label: 'Pedidos totales', value: String(validOrders.length), note: `${adminOrders.length - validOrders.length} cancelados` },
+                  { label: 'Valor promedio del pedido', value: `$${validOrders.length ? Math.round(salesTotal / validOrders.length).toLocaleString() : 0}`, note: 'Ventas ÷ pedidos' },
+                  { label: 'Clientes', value: String(customerList.length), note: 'Con al menos un pedido' },
+                  { label: 'Pago pendiente', value: String(adminOrders.filter(o => o.status === 'pending_payment' || o.status === 'pending').length), note: 'Pedidos por cobrar' },
+                  { label: 'Suscriptores', value: String(subscribers.length), note: 'Newsletter' },
                 ].map((stat) => (
                   <div key={stat.label} className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-4">
                     <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
                     <p className="text-2xl font-semibold text-gray-900">{stat.value}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">Sin datos suficientes</p>
+                    <p className="text-[11px] text-gray-400 mt-1">{stat.note}</p>
                   </div>
                 ))}
               </div>
@@ -1697,13 +1884,10 @@ export default function Admin() {
                   </div>
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
                     <h3 className="text-sm font-semibold text-gray-900 mb-3">Agregar dominio personalizado</h3>
-                    <div className="flex gap-2">
-                      <input type="text" placeholder="mitienda.com" className="flex-1 px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
-                      <button onClick={() => markDone('domain')} className="px-4 py-2.5 bg-shopify-green hover:bg-shopify-green-hover text-white rounded-lg text-sm font-semibold transition-colors">
-                        Agregar
-                      </button>
-                    </div>
-                    <p className="text-xs text-gray-400 mt-2">Después de agregar tu dominio, necesitarás configurar los registros DNS.</p>
+                    <p className="text-sm text-gray-600">Un dominio propio (por ejemplo mitienda.com) se conecta desde el panel de Vercel, en Settings → Domains de tu proyecto, y luego se configuran los registros DNS que Vercel indique.</p>
+                    <button onClick={() => markDone('domain')} className="mt-3 text-xs font-medium text-shopify-green hover:underline">
+                      Ya lo configuré
+                    </button>
                   </div>
                 </>
               ) : settingsView === 'shipping' ? (
@@ -1739,6 +1923,10 @@ export default function Admin() {
                             <input type="number" value={shippingForm.price} onChange={e => setShippingForm({...shippingForm, price: e.target.value})} placeholder="0 = gratis" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
                           </div>
                         </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">Compra mínima ($)</label>
+                          <input type="number" min="0" value={shippingForm.minPurchase || ''} onChange={e => setShippingForm({...shippingForm, minPurchase: e.target.value})} placeholder="Opcional — ej. 499 para envío gratis desde $499" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
+                        </div>
                         <div className="flex justify-end gap-2">
                           <button onClick={() => { setShowShippingForm(false); setShippingForm({ name: '', time: '', price: '' }) }} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs hover:bg-gray-50">Cancelar</button>
                           <button onClick={handleAddShippingRate} disabled={!shippingForm.name} className="px-3 py-1.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors">Guardar</button>
@@ -1752,7 +1940,7 @@ export default function Admin() {
                           <div key={rate.id} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
                             <div>
                               <p className="text-sm font-medium text-gray-900">{rate.name}</p>
-                              <p className="text-xs text-gray-500">{rate.time}</p>
+                              <p className="text-xs text-gray-500">{rate.time}{rate.minPurchase > 0 ? ` · En compras desde $${rate.minPurchase.toLocaleString()}` : ''}</p>
                             </div>
                             <div className="flex items-center gap-3">
                               <span className="text-sm font-semibold text-gray-900">{rate.price === 0 ? 'Gratis' : `$${rate.price}`}</span>
@@ -1861,19 +2049,97 @@ export default function Admin() {
                     </div>
                   </div>
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
-                    <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center justify-between mb-3 gap-3">
                       <div>
                         <h3 className="text-sm font-semibold text-gray-900">Personal</h3>
-                        <p className="text-xs text-gray-500">Invita a otras personas a ayudar a administrar tu tienda.</p>
+                        <p className="text-xs text-gray-500">Invita a otras personas a ayudar a administrar tu tienda. Cada una entra con su propio PIN.</p>
                       </div>
-                      <button className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1">
-                        <Plus size={12} /> Invitar
-                      </button>
+                      {isOwner && !showInviteForm && (
+                        <button onClick={() => setShowInviteForm(true)} className="flex-shrink-0 text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1">
+                          <Plus size={12} /> Invitar
+                        </button>
+                      )}
                     </div>
-                    <div className="text-center py-8">
-                      <Users size={24} className="text-gray-300 mx-auto mb-2" />
-                      <p className="text-xs text-gray-500">No has invitado a nadie todavía.</p>
-                    </div>
+
+                    {isOwner && showInviteForm && (
+                      <div className="bg-gray-50 rounded-lg p-4 mb-3">
+                        <label className="block text-xs font-medium text-gray-700 mb-1">Nombre de la persona *</label>
+                        <input
+                          type="text"
+                          autoFocus
+                          value={inviteName}
+                          onChange={e => setInviteName(e.target.value)}
+                          onKeyDown={e => e.key === 'Enter' && handleInviteStaff()}
+                          placeholder="Ej. Ana López"
+                          maxLength={40}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                        />
+                        <p className="text-[11px] text-gray-500 mt-1.5">Se creará un PIN de 4 dígitos para que entre al panel desde su propio dispositivo.</p>
+                        <div className="flex justify-end gap-2 mt-3">
+                          <button onClick={() => { setShowInviteForm(false); setInviteName('') }} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs hover:bg-white">Cancelar</button>
+                          <button onClick={handleInviteStaff} disabled={!inviteName.trim() || inviting} className="px-3 py-1.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors">
+                            {inviting ? 'Creando…' : 'Crear invitación'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {staff.length === 0 ? (
+                      <div className="text-center py-8">
+                        <Users size={24} className="text-gray-300 mx-auto mb-2" />
+                        <p className="text-xs text-gray-500">No has invitado a nadie todavía.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {staff.map(m => {
+                          const pinVisible = isOwner && shownPins.includes(m.id)
+                          return (
+                            <div key={m.id} className={`py-3 px-4 rounded-lg border ${newStaffId === m.id ? 'border-shopify-green bg-green-50/40' : 'border-gray-100'}`}>
+                              <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 bg-gray-100 text-gray-600 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0">
+                                  {m.name.charAt(0).toUpperCase()}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-gray-900 truncate">{m.name}</p>
+                                  <p className="text-xs text-gray-500">
+                                    Personal · PIN <span className="font-mono">{pinVisible ? m.pin : '••••'}</span>
+                                  </p>
+                                </div>
+                                {isOwner && (
+                                  <div className="flex items-center gap-1 flex-shrink-0">
+                                    <button
+                                      onClick={() => setShownPins(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])}
+                                      title={pinVisible ? 'Ocultar PIN' : 'Ver PIN'}
+                                      className="p-1.5 text-gray-400 hover:text-gray-700 transition-colors"
+                                    >
+                                      <Eye size={14} />
+                                    </button>
+                                    <button onClick={() => handleRemoveStaff(m)} title="Quitar acceso" className="p-1.5 text-gray-400 hover:text-red-500 transition-colors">
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                              {isOwner && newStaffId === m.id && (
+                                <div className="mt-3 pt-3 border-t border-green-200/70">
+                                  <p className="text-xs text-gray-600 mb-2">Invitación creada. Envíale su PIN para que pueda entrar:</p>
+                                  <div className="flex flex-wrap gap-2">
+                                    <button onClick={() => copyStaffInvite(m)} className="text-xs border border-gray-200 bg-white hover:bg-gray-50 px-3 py-1.5 rounded-lg font-medium transition-colors">
+                                      {copiedStaffId === m.id ? '✅ Copiado' : 'Copiar invitación'}
+                                    </button>
+                                    <a href={`https://wa.me/?text=${encodeURIComponent(staffMessage(m))}`} target="_blank" rel="noopener noreferrer" className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg font-medium transition-colors">
+                                      Enviar por WhatsApp
+                                    </a>
+                                    <button onClick={() => setNewStaffId(null)} className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5">Listo</button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                    {!isOwner && <p className="text-[11px] text-gray-400 mt-3">Solo el propietario puede invitar o quitar personal.</p>}
                   </div>
                 </>
               ) : settingsView === 'socials' ? (
@@ -2455,6 +2721,8 @@ export default function Admin() {
                               <button
                                 onClick={() => {
                                   const updated = subscribers.filter((_, j) => j !== i)
+                                  deleteSubscriber(email)
+                                  cloudSubs.current = cloudSubs.current.filter(s => s.email !== String(email).trim().toLowerCase())
                                   setSubscribers(updated)
                                   branchSet('subscribers', updated)
                                   cloudSync()

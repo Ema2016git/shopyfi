@@ -1,10 +1,22 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Instagram, Facebook, Twitter } from 'lucide-react'
+import { saveSubscriber, isValidEmail } from '../lib/subscribers'
 
 export default function StoreFooter() {
   const [storeName, setStoreName] = useState(() => localStorage.getItem('shopyfi_store_name') || 'Mi tienda')
   const [socials, setSocials] = useState({ instagram: '', facebook: '', twitter: '' })
+  const [nlEmail, setNlEmail] = useState('')
+  const [nlDone, setNlDone] = useState(false)
+
+  const handleSubscribe = (e) => {
+    e.preventDefault()
+    if (!isValidEmail(nlEmail)) return
+    saveSubscriber(nlEmail)
+    setNlEmail('')
+    setNlDone(true)
+    setTimeout(() => setNlDone(false), 4000)
+  }
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -62,8 +74,9 @@ export default function StoreFooter() {
           <div>
             <p className="text-sm font-semibold mb-3">Newsletter</p>
             <p className="text-xs text-gray-400 mb-3">Recibe ofertas exclusivas</p>
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); e.target.reset() }}>
-              <input type="email" placeholder="tu@email.com" className="flex-1 min-w-0 px-3 py-2 bg-white/10 rounded-lg text-sm placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-white/30" />
+            {nlDone && <p className="text-xs text-green-400 mb-2">¡Gracias por suscribirte!</p>}
+            <form className="flex gap-2" onSubmit={handleSubscribe}>
+              <input type="email" required value={nlEmail} onChange={e => setNlEmail(e.target.value)} placeholder="tu@email.com" className="flex-1 min-w-0 px-3 py-2 bg-white/10 rounded-lg text-sm placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-white/30" />
               <button type="submit" className="px-3 py-2 bg-white text-gray-900 text-xs font-semibold rounded-lg hover:bg-gray-200 transition-colors">OK</button>
             </form>
           </div>

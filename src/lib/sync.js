@@ -1,5 +1,6 @@
 import { supabase, isSupabaseReady } from './supabase'
 import { getBranches, BRANCH_KEYS } from './branches'
+import { isOwnerSession } from './staff'
 
 function getStoreId() {
   return localStorage.getItem('shopyfi_admin_pin') || null
@@ -13,7 +14,45 @@ export function getSyncError() {
   return lastSyncError
 }
 
-const PRIVATE_KEYS = ['shopyfi_admin_pin', 'shopyfi_security_q', 'shopyfi_security_a']
+const PRIVATE_KEYS = ['shopyfi_admin_pin', 'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_staff']
+// What travels in the private row (security question + staff and their PINs)
+const PRIVATE_ROW_KEYS = ['shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_staff']
+// The security question lives in its own row so the public storefront never
+// downloads it. The PIN is not stored inside any row: it is only the row id.
+const privateRowId = (storeId) => `priv_${storeId}`
+const PRIVATE_ROW_DATE = '2000-01-01T00:00:00.000Z' // never "the most recent row"
+
+/** A public, non-secret id of this store. Orders and subscribers carry it. */
+export function getStoreUid() {
+  return localStorage.getItem('shopyfi_store_uid') || null
+}
+
+function ensureStoreUid() {
+  let uid = getStoreUid()
+  if (!uid) {
+    uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+    localStorage.setItem('shopyfi_store_uid', uid)
+  }
+  return uid
+}
+
+/** Bring the security question of this store (best effort). */
+async function pullPrivateRow(storeId) {
+  try {
+    const { data: row } = await supabase
+      .from('stores')
+      .select('data')
+      .eq('id', privateRowId(storeId))
+      .maybeSingle()
+    if (!row) return
+    const parsed = JSON.parse(row.data)
+    PRIVATE_ROW_KEYS.forEach(k => {
+      if (typeof parsed[k] === 'string') localStorage.setItem(k, parsed[k])
+    })
+  } catch (e) {
+    console.warn('[sync] Private data not loaded:', e)
+  }
+}
 
 function writeKeys(parsed, skipPrivate) {
   Object.entries(parsed).forEach(([k, v]) => {
@@ -93,6 +132,7 @@ export async function pullFromCloud() {
       lastSyncError = 'El almacenamiento de este navegador está lleno y no se pudo cargar la tienda completa. Borra los datos del sitio y vuelve a entrar con tu PIN.'
       return false
     }
+    await pullPrivateRow(storeId)
     localStorage.setItem('shopyfi_cloud_time', row.updated_at)
     hasPulled = true
     lastSyncError = ''
@@ -116,13 +156,15 @@ export async function syncToCloud() {
 
   // Collect everything
   const payload = {}
+  ensureStoreUid()
 
-  // All known keys
+  // All known keys. The PIN and the security question are NOT included:
+  // every visitor of the storefront downloads this payload.
   const allKeys = [
-    'shopyfi_store_name', 'shopyfi_admin_pin', 'shopyfi_admin_products',
+    'shopyfi_store_name', 'shopyfi_store_uid', 'shopyfi_admin_products',
     'shopyfi_theme', 'shopyfi_setup_done', 'shopyfi_shipping', 'shopyfi_delivery',
     'shopyfi_notifications', 'shopyfi_discounts', 'shopyfi_campaigns',
-    'shopyfi_security_q', 'shopyfi_security_a', 'shopyfi_sections',
+    'shopyfi_sections',
     'shopyfi_branches', 'shopyfi_active_branch', 'shopyfi_payments',
     'shopyfi_subscribers', 'shopyfi_emailjs', 'shopyfi_email_count',
     'shopyfi_socials', 'shopyfi_testimonials',
@@ -143,10 +185,22 @@ export async function syncToCloud() {
   })
 
   const now = new Date().toISOString()
+  const rows = [{ id: storeId, data: JSON.stringify(payload), updated_at: now }]
+  // Only the owner writes the private row: a staff device may hold an old
+  // staff list and would bring back people the owner already removed.
+  const privateData = {}
+  PRIVATE_ROW_KEYS.forEach(k => {
+    const v = localStorage.getItem(k)
+    if (v) privateData[k] = v
+  })
+  if (isOwnerSession() && Object.keys(privateData).length > 0) {
+    if (!privateData.shopyfi_staff) privateData.shopyfi_staff = '[]'
+    rows.push({ id: privateRowId(storeId), data: JSON.stringify(privateData), updated_at: PRIVATE_ROW_DATE })
+  }
   try {
     const { error } = await supabase
       .from('stores')
-      .upsert({ id: storeId, data: JSON.stringify(payload), updated_at: now })
+      .upsert(rows)
 
     if (error) {
       console.warn('[sync] Push failed:', error.message)
@@ -180,6 +234,9 @@ export async function loadStoreByPin(pin) {
   try {
     const parsed = JSON.parse(row.data)
     if (!applyCloudData(parsed)) return false
+    // The PIN is no longer inside the data: it is the id that was just found
+    localStorage.setItem('shopyfi_admin_pin', pin)
+    await pullPrivateRow(pin)
     localStorage.setItem('shopyfi_cloud_time', row.updated_at)
     hasPulled = true
     return true
@@ -211,12 +268,16 @@ async function fetchPublicStore() {
   }
 
   try {
-    // Orders live in the same table (id = "order_..."). Exclude them, otherwise
-    // the most recent order would be loaded as if it were the store.
+    // Orders, newsletter subscribers, private data and staff PINs live in the same
+    // table (id = "order_..." / "sub_..." / "priv_..." / "staff_..."). Exclude them, otherwise the
+    // most recent one would be loaded as if it were the store.
     const { data: rows, error } = await supabase
       .from('stores')
       .select('data')
       .not('id', 'like', 'order_%')
+      .not('id', 'like', 'sub_%')
+      .not('id', 'like', 'priv_%')
+      .not('id', 'like', 'staff_%')
       .order('updated_at', { ascending: false })
       .limit(1)
 

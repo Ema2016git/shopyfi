@@ -5,6 +5,7 @@ import { getProducts, collections } from '../data/products'
 import ProductCard from '../components/ProductCard'
 import TrendingProducts from '../components/TrendingProducts'
 import { loadPublicStore } from '../lib/sync'
+import { saveSubscriber, isValidEmail } from '../lib/subscribers'
 
 function getTheme() {
   try {
@@ -251,19 +252,22 @@ export default function StoreFront() {
   )
 
   const handleSubscribe = () => {
-    if (!nlEmail || !nlEmail.includes('@')) return
+    if (!isValidEmail(nlEmail)) return
+    // Send it to the cloud so the store owner actually receives it
+    const email = nlEmail.trim().toLowerCase()
+    saveSubscriber(email)
     // Save to shared key
     const subs = JSON.parse(localStorage.getItem('shopyfi_subscribers') || '[]')
-    if (!subs.includes(nlEmail)) {
-      subs.push(nlEmail)
+    if (!subs.includes(email)) {
+      subs.push(email)
       localStorage.setItem('shopyfi_subscribers', JSON.stringify(subs))
     }
     // Also save to active branch key
     const bid = localStorage.getItem('shopyfi_active_branch')
     if (bid) {
       const bSubs = JSON.parse(localStorage.getItem(`shopyfi_b_${bid}_subscribers`) || '[]')
-      if (!bSubs.includes(nlEmail)) {
-        bSubs.push(nlEmail)
+      if (!bSubs.includes(email)) {
+        bSubs.push(email)
         localStorage.setItem(`shopyfi_b_${bid}_subscribers`, JSON.stringify(bSubs))
       }
     }

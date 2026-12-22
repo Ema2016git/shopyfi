@@ -24,7 +24,6 @@ import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
 import PromoPage from './pages/PromoPage'
-import Checkout from './pages/Checkout'
 
 // Admin
 import AdminPin from './pages/AdminPin'
@@ -46,7 +45,6 @@ function PageTitle() {
       '/tienda': `${name} — Inicio`,
       '/tienda/catalogo': `${name} — Catálogo`,
       '/admin': `${name} — Admin`,
-      '/checkout': `${name} — Checkout`,
     }
     if (pathname.startsWith('/tienda/producto/')) {
       document.title = `${name} — Producto`
@@ -79,9 +77,6 @@ export default function App() {
         <Routes>
           {/* Admin */}
           <Route path="/admin" element={<AdminGate />} />
-
-          {/* Checkout (sin nav/footer) */}
-          <Route path="/checkout" element={<Checkout />} />
 
           {/* Store (tienda creada) */}
           <Route path="/tienda/*" element={

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { X, Minus, Plus, ShoppingBag, Check, Lock, ArrowLeft, Copy, Tag } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { saveOrderToCloud } from '../lib/orders'
+import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
 
 function getDiscounts() {
   try {
@@ -26,6 +27,18 @@ function getPaymentMethods() {
   } catch { return [] }
 }
 
+// Shipping options the customer can choose: the rates saved in the admin
+// plus pickup / local delivery when they are switched on.
+function getShippingOptions() {
+  const rates = getShippingRates().map(r => ({
+    id: `rate-${r.id}`, name: r.name, time: r.time || '', price: r.price, minPurchase: r.minPurchase, needsAddress: true,
+  }))
+  const delivery = getDeliveryOptions()
+  if (delivery.pickup) rates.push({ id: 'pickup', name: 'Recoger en tienda', time: 'Te avisamos cuando esté listo', price: 0, minPurchase: 0, needsAddress: false })
+  if (delivery.local) rates.push({ id: 'local', name: 'Entrega local', time: 'Costo a coordinar con la tienda', price: 0, minPurchase: 0, needsAddress: true })
+  return rates
+}
+
 export default function CartDrawer() {
   const { items, removeItem, updateQty, total, isOpen, setIsOpen, clearCart } = useCart()
   const [step, setStep] = useState('cart') // cart | checkout | processing | done
@@ -38,6 +51,14 @@ export default function CartDrawer() {
   const [placedTotal, setPlacedTotal] = useState(0) // total of the confirmed order (cart is cleared afterwards)
 
   const payments = getPaymentMethods()
+  const shippingOptions = getShippingOptions()
+  // A rate with a minimum purchase can only be chosen once the cart reaches it
+  const availableShipping = shippingOptions.filter(o => total >= o.minPurchase)
+  const [shippingId, setShippingId] = useState(null)
+  const [orderError, setOrderError] = useState('')
+  const shipping = availableShipping.find(o => o.id === shippingId) || availableShipping[0] || null
+  const shippingCost = shipping ? shipping.price : 0
+  const addressMissing = !!shipping?.needsAddress && !customerInfo.address.trim()
   const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
 
   const applyCoupon = () => {
@@ -65,7 +86,7 @@ export default function CartDrawer() {
           : Number(appliedCoupon.value) || 0
       )
     : 0
-  const finalTotal = Math.max(0, total - discountAmount)
+  const finalTotal = Math.max(0, total - discountAmount) + shippingCost
   // On the "done" screen the cart is already empty, so show the saved total
   const shownTotal = step === 'done' ? placedTotal : finalTotal
 
@@ -79,17 +100,22 @@ export default function CartDrawer() {
 
   const handleConfirmOrder = () => {
     if (!customerInfo.name || !customerInfo.email) return
-    if (!selectedPayment) return
+    if (!selectedPayment || addressMissing) return
 
     setStep('processing')
+    setOrderError('')
     setPlacedTotal(finalTotal)
 
     // Save order to cloud + local
     const order = {
-      id: 'ORD-' + Date.now().toString(36).toUpperCase(),
+      id: 'ORD-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
       items: items.map(i => ({ id: i.product.id, name: i.product.name, qty: i.qty, price: i.product.price, size: i.size, color: i.color, customText: i.customText })),
       total: finalTotal,
       subtotal: total,
+      shipping: shipping ? { name: shipping.name, price: shippingCost } : null,
+      branchId: localStorage.getItem('shopyfi_active_branch') || null,
+      storeUid: localStorage.getItem('shopyfi_store_uid') || null,
+      stockPending: true, // the admin panel discounts the stock when it sees the order
       discount: discountAmount > 0 ? { code: appliedCoupon?.code, amount: discountAmount } : null,
       customer: customerInfo,
       paymentMethod: { id: selectedPayment.id, name: selectedPayment.name, icon: selectedPayment.icon, config: selectedPayment.config },
@@ -98,7 +124,13 @@ export default function CartDrawer() {
       createdAt: new Date().toISOString(),
     }
 
-    saveOrderToCloud(order).then(() => {
+    saveOrderToCloud(order).then(saved => {
+      if (!saved) {
+        // The store never received it: keep the cart and let the customer retry
+        setOrderError('No pudimos registrar tu pedido. Revisa tu conexión e inténtalo de nuevo.')
+        setStep('checkout')
+        return
+      }
       clearCart()
       setStep('done')
       // Send confirmation email to customer
@@ -117,7 +149,7 @@ export default function CartDrawer() {
                 to_email: customerInfo.email,
                 to_name: customerInfo.name,
                 subject: `✅ Pedido confirmado — ${storeName}`,
-                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}${discountAmount > 0 ? `\n\n🏷️ Descuento (${appliedCoupon?.code}): -$${discountAmount.toLocaleString()}` : ''}\n\n💰 Total: $${finalTotal.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n¡Gracias por tu compra!\n${storeName}`,
+                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}${discountAmount > 0 ? `\n\n🏷️ Descuento (${appliedCoupon?.code}): -$${discountAmount.toLocaleString()}` : ''}${shipping ? `\n\n🚚 ${shipping.name}: ${shippingCost > 0 ? '$' + shippingCost.toLocaleString() : 'Gratis'}` : ''}\n\n💰 Total: $${finalTotal.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n¡Gracias por tu compra!\n${storeName}`,
               },
             }),
           }).catch(() => {})
@@ -127,6 +159,8 @@ export default function CartDrawer() {
   }
 
   const handleClose = () => {
+    if (step === 'processing') return // the order is being saved: wait for the result
+    setOrderError('')
     setStep('cart')
     setSelectedPayment(null)
     setCustomerInfo({ name: '', email: '', phone: '', address: '' })
@@ -242,6 +276,12 @@ export default function CartDrawer() {
                       <span className="font-medium">-${discountAmount.toLocaleString()}</span>
                     </div>
                   )}
+                  {shipping && (
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-600">Envío ({shipping.name})</span>
+                      <span className="text-gray-900 font-medium">{shippingCost > 0 ? `$${shippingCost.toLocaleString()}` : 'Gratis'}</span>
+                    </div>
+                  )}
                   <div className="border-t border-gray-200 pt-2 flex justify-between">
                     <span className="text-sm font-semibold text-gray-900">Total</span>
                     <span className="text-sm font-bold text-gray-900">${finalTotal.toLocaleString()} MXN</span>
@@ -276,12 +316,43 @@ export default function CartDrawer() {
                   <textarea
                     value={customerInfo.address}
                     onChange={e => setCustomerInfo({ ...customerInfo, address: e.target.value })}
-                    placeholder="Dirección de envío"
+                    placeholder={shipping?.needsAddress ? 'Dirección de envío *' : 'Dirección de envío'}
                     rows={2}
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green resize-none"
                   />
                 </div>
               </div>
+
+              {/* Shipping method */}
+              {shippingOptions.length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Envío</p>
+                  <div className="space-y-2">
+                    {shippingOptions.map(opt => {
+                      const locked = total < opt.minPurchase
+                      return (
+                      <button
+                        key={opt.id}
+                        onClick={() => setShippingId(opt.id)}
+                        disabled={locked}
+                        className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed ${
+                          shipping?.id === opt.id
+                            ? 'border-shopify-green bg-green-50/50'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-gray-900">{opt.name}</p>
+                          {opt.time && <p className="text-[10px] text-gray-500">{opt.time}</p>}
+                          {locked && <p className="text-[10px] text-amber-600">Disponible en compras desde ${opt.minPurchase.toLocaleString()}</p>}
+                        </div>
+                        <span className="text-sm font-semibold text-gray-900">{opt.price > 0 ? `$${opt.price.toLocaleString()}` : 'Gratis'}</span>
+                      </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Payment method selection */}
               <div>
@@ -314,9 +385,10 @@ export default function CartDrawer() {
             </div>
 
             <div className="border-t border-gray-100 px-5 py-4 space-y-2">
+              {orderError && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{orderError}</p>}
               <button
                 onClick={handleConfirmOrder}
-                disabled={!customerInfo.name || !customerInfo.email || !selectedPayment}
+                disabled={!customerInfo.name || !customerInfo.email || !selectedPayment || addressMissing}
                 className="w-full bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
               >
                 <Lock size={14} /> Confirmar pedido — ${finalTotal.toLocaleString()}
@@ -431,9 +503,9 @@ export default function CartDrawer() {
                   )}
                   <div className="flex items-center justify-between border-t border-gray-100 pt-2">
                     <span className="text-sm font-semibold text-gray-900">Total</span>
-                    <span className="text-base font-bold text-gray-900">${finalTotal.toLocaleString()}</span>
+                    <span className="text-base font-bold text-gray-900">${(finalTotal - shippingCost).toLocaleString()}</span>
                   </div>
-                  <p className="text-xs text-gray-400">Envío calculado en el siguiente paso</p>
+                  {shippingOptions.length > 0 && <p className="text-xs text-gray-400">Envío calculado en el siguiente paso</p>}
                   <button
                     onClick={handleStartCheckout}
                     className="w-full bg-shopify-green hover:bg-shopify-green-hover text-white font-semibold py-3 rounded-lg text-sm transition-colors flex items-center justify-center gap-2"
