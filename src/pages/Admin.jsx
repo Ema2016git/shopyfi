@@ -4,6 +4,7 @@ import { syncToCloud, pullFromCloud, getSyncError } from '../lib/sync'
 import { loadOrdersFromCloud, updateOrderInCloud, deleteOrderFromCloud } from '../lib/orders'
 import { loadSubscribers, deleteSubscriber } from '../lib/subscribers'
 import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
+import { logActivity, loadActivity, actorName } from '../lib/activity'
 import { getStaff, inviteStaff, removeStaff, isOwnerSession, getSessionStaff, clearSessionRole } from '../lib/staff'
 import {
   Home, Package, ShoppingCart, Users, BarChart3, Megaphone,
@@ -101,6 +102,7 @@ export default function Admin() {
     setBranches(getBranches())
     setNewBranchForm({ name: '', location: '' })
     setShowNewBranch(false)
+    logAct(`Creó la sucursal ${b.name}`)
     switchBranch(b.id)
   }
 
@@ -115,6 +117,7 @@ export default function Admin() {
   const handleDeleteBranch = (id) => {
     if (branches.length <= 1) return
     if (!confirm('¿Eliminar esta sucursal y todos sus datos?')) return
+    logAct(`Eliminó la sucursal ${branches.find(b => b.id === id)?.name || ''}`.trim())
     deleteBranch(id)
     setBranches(getBranches())
     const newActive = getActiveBranchId()
@@ -312,6 +315,18 @@ export default function Admin() {
     return merged
   }
 
+  // ── Actividad: qué se hizo en el panel y quién lo hizo ──
+  const [activity, setActivity] = useState([])
+  const [activityLoading, setActivityLoading] = useState(false)
+  const logAct = (text) => {
+    const entry = logActivity(text)
+    setActivity(prev => [entry, ...prev])
+  }
+  const refreshActivity = () => {
+    setActivityLoading(true)
+    loadActivity().then(list => { setActivity(list); setActivityLoading(false) })
+  }
+
   // ── Personal (staff) ──
   const isOwner = isOwnerSession()
   const [staff, setStaff] = useState(() => getStaff())
@@ -336,6 +351,7 @@ export default function Admin() {
       return
     }
     setStaff(getStaff())
+    logAct(`Invitó a ${member.name} como personal`)
     setNewStaffId(member.id)
     setShownPins(prev => [...prev, member.id])
     setInviteName('')
@@ -351,6 +367,7 @@ export default function Admin() {
       return
     }
     setStaff(getStaff())
+    logAct(`Quitó el acceso de ${member.name}`)
     cloudSync()
   }
 
@@ -404,8 +421,17 @@ export default function Admin() {
       })
       setSyncError(getSyncError())
       setAdminReady(true)
+      // One "entró al panel" per session
+      if (!sessionStorage.getItem('admin_login_logged')) {
+        sessionStorage.setItem('admin_login_logged', '1')
+        logAct('Entró al panel')
+      }
     })
   }, [])
+
+  useEffect(() => {
+    if (settingsView === 'users') refreshActivity()
+  }, [settingsView])
 
   useEffect(() => {
     branchSet('setup_done', setupDone)
@@ -422,6 +448,7 @@ export default function Admin() {
   const handleLogout = () => {
     sessionStorage.removeItem('admin_unlocked')
     clearSessionRole()
+    sessionStorage.removeItem('admin_login_logged')
     navigate('/')
   }
 
@@ -497,6 +524,7 @@ export default function Admin() {
         customizable: productForm.customizable,
         customLabel: productForm.customLabel || 'Escribe tu personalización',
       } : p))
+      logAct(`Editó el producto ${productForm.name}`)
       setEditingProductId(null)
     } else {
       // Create new product
@@ -513,6 +541,7 @@ export default function Admin() {
         createdAt: new Date().toISOString(),
       }
       setAdminProducts(prev => [...prev, newProduct])
+      logAct(`Agregó el producto ${newProduct.name}`)
     }
     setProductForm({ name: '', price: '', stock: '', description: '', category: 'Ropa', image: '', customizable: false, customLabel: '' })
     setShowProductForm(false)
@@ -537,6 +566,8 @@ export default function Admin() {
   }
 
   const handleDeleteProduct = (id) => {
+    const gone = adminProducts.find(p => p.id === id)
+    if (gone) logAct(`Eliminó el producto ${gone.name}`)
     setAdminProducts(prev => prev.filter(p => p.id !== id))
   }
 
@@ -545,6 +576,7 @@ export default function Admin() {
     setStoreName(editName)
     setNameSaved(true)
     markDone('name')
+    logAct(`Cambió el nombre de la tienda a ${editName}`)
     cloudSync()
     setTimeout(() => setNameSaved(false), 2000)
   }
@@ -554,6 +586,7 @@ export default function Admin() {
     localStorage.setItem('shopyfi_theme', JSON.stringify(theme))
     setThemeSaved(true)
     markDone('theme')
+    logAct('Cambió el diseño de la tienda')
     cloudSync()
     setTimeout(() => setThemeSaved(false), 2000)
   }
@@ -565,6 +598,7 @@ export default function Admin() {
     setShippingRates(updated)
     branchSet('shipping', updated)
     localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
+    logAct(`Agregó la tarifa de envío ${newRate.name}`)
     cloudSync()
     setShippingForm({ name: '', time: '', price: '' })
     setShowShippingForm(false)
@@ -574,6 +608,7 @@ export default function Admin() {
 
   const handleDeleteShippingRate = (id) => {
     const updated = shippingRates.filter(r => r.id !== id)
+    logAct(`Eliminó la tarifa de envío ${shippingRates.find(r => r.id === id)?.name || ''}`.trim())
     setShippingRates(updated)
     branchSet('shipping', updated)
     localStorage.setItem('shopyfi_shipping', JSON.stringify(updated))
@@ -584,6 +619,7 @@ export default function Admin() {
     const updated = { ...deliveryOptions, [key]: !deliveryOptions[key] }
     setDeliveryOptions(updated)
     branchSet('delivery', updated)
+    logAct(`${updated[key] ? 'Activó' : 'Desactivó'} ${key === 'pickup' ? 'recoger en tienda' : 'entrega local'}`)
     cloudSync()
   }
 
@@ -598,6 +634,7 @@ export default function Admin() {
     if (!discountForm.code || !discountForm.value) return
     const newDiscount = { id: Date.now(), code: discountForm.code.trim().toUpperCase(), type: discountForm.type, value: Number(discountForm.value), minPurchase: Number(discountForm.minPurchase) || 0, active: true, createdAt: new Date().toISOString() }
     const updated = [...discounts, newDiscount]
+    logAct(`Creó el cupón ${newDiscount.code}`)
     setDiscounts(updated)
     branchSet('discounts', updated)
     cloudSync()
@@ -607,6 +644,7 @@ export default function Admin() {
 
   const handleDeleteDiscount = (id) => {
     const updated = discounts.filter(d => d.id !== id)
+    logAct(`Eliminó el cupón ${discounts.find(d => d.id === id)?.code || ''}`.trim())
     setDiscounts(updated)
     branchSet('discounts', updated)
     cloudSync()
@@ -614,6 +652,8 @@ export default function Admin() {
 
   const handleToggleDiscount = (id) => {
     const updated = discounts.map(d => d.id === id ? { ...d, active: !d.active } : d)
+    const toggled = updated.find(d => d.id === id)
+    if (toggled) logAct(`${toggled.active ? 'Activó' : 'Desactivó'} el cupón ${toggled.code}`)
     setDiscounts(updated)
     branchSet('discounts', updated)
     cloudSync()
@@ -623,6 +663,7 @@ export default function Admin() {
     if (!campaignForm.name) return
     const newCampaign = { id: Date.now(), name: campaignForm.name, type: campaignForm.type, description: campaignForm.description, image: campaignForm.image, images: campaignForm.images || [], pdfs: campaignForm.pdfs || [], link: campaignForm.link || '', linkLabel: campaignForm.linkLabel || '', status: campaignForm.status, createdAt: new Date().toISOString() }
     const updated = [...campaigns, newCampaign]
+    logAct(`Creó la promoción ${newCampaign.name}`)
     setCampaigns(updated)
     branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
@@ -634,6 +675,7 @@ export default function Admin() {
 
   const handleDeleteCampaign = (id) => {
     const updated = campaigns.filter(c => c.id !== id)
+    logAct(`Eliminó la promoción ${campaigns.find(c => c.id === id)?.name || ''}`.trim())
     setCampaigns(updated)
     branchSet('campaigns', updated)
     localStorage.setItem('shopyfi_campaigns', JSON.stringify(updated))
@@ -657,6 +699,7 @@ export default function Admin() {
         uploadedAt: new Date().toISOString(),
       }
       const updated = [...downloads, newDownload]
+      logAct(`Subió el PDF ${newDownload.name}`)
       setDownloads(updated)
       branchSet('downloads', updated)
       cloudSync()
@@ -668,6 +711,7 @@ export default function Admin() {
 
   const handleDeleteDownload = (id) => {
     const updated = downloads.filter(d => d.id !== id)
+    logAct(`Eliminó el PDF ${downloads.find(d => d.id === id)?.name || ''}`.trim())
     setDownloads(updated)
     branchSet('downloads', updated)
     cloudSync()
@@ -724,6 +768,7 @@ export default function Admin() {
       }
     }
     if (sent > 0) {
+      logAct(`Envió un email a ${sent} suscriptor${sent !== 1 ? 'es' : ''}`)
       updateEmailCount(sent)
       setEmailsSent(true)
       setTimeout(() => { setEmailsSent(false); setEmailDraft({ subject: '', message: '', image: '', images: [] }) }, 3000)
@@ -1487,7 +1532,8 @@ export default function Admin() {
               if (!order) return
               // Its stock is being discounted this very moment: saving now would undo that mark
               if (stockInFlight.current.has(orderId)) return
-              const changes = { status: newStatus }
+              const changes = { status: newStatus, lastChangeBy: actorName(), lastChangeAt: new Date().toISOString() }
+              const statusWord = { confirmed: 'pagado', shipped: 'enviado', completed: 'entregado', cancelled: 'cancelado' }[newStatus] || newStatus
               // A cancelled order gives its units back to the inventory
               const giveBack = newStatus === 'cancelled' && !!order.stockApplied
               if (giveBack) changes.stockApplied = false
@@ -1497,6 +1543,7 @@ export default function Admin() {
               updateOrderInCloud(order, changes).then(ok => {
                 if (ok) {
                   if (giveBack) applyStock(order.items, 1, order.branchId)
+                  logAct(`Marcó el pedido ${orderId} como ${statusWord}`)
                   return
                 }
                 // Not saved: show the order as it really is, stock untouched
@@ -1516,6 +1563,7 @@ export default function Admin() {
                   alert('No se pudo eliminar el pedido en la nube. Revisa tu conexión e intenta de nuevo.')
                   return
                 }
+                logAct(`Eliminó el pedido ${orderId}`)
                 // A deleted order that was never shipped gives its units back
                 if (order.stockApplied && order.status !== 'shipped') applyStock(order.items, 1, order.branchId)
               })
@@ -1589,6 +1637,7 @@ export default function Admin() {
                         {o.discount?.amount > 0 && <p className="text-xs text-green-600">🏷️ Descuento {o.discount.code}: -${Number(o.discount.amount).toLocaleString()}</p>}
                         {o.shipping && typeof o.shipping === 'object' && <p className="text-xs text-gray-500">🚚 {o.shipping.name}: {o.shipping.price > 0 ? `$${Number(o.shipping.price).toLocaleString()}` : 'Gratis'}</p>}
                         {o.customer?.notes && <p className="text-xs text-blue-500 mt-1">📝 {o.customer.notes}</p>}
+                        {o.lastChangeBy && <p className="text-[11px] text-gray-400 mt-1">Último cambio: {o.lastChangeBy}</p>}
                       </div>
                       {/* Action buttons */}
                       <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap gap-2">
@@ -1747,6 +1796,7 @@ export default function Admin() {
                                 branchSet('payments', updated)
                                 localStorage.setItem('shopyfi_payments', JSON.stringify(updated))
                                 markDone('payments')
+                                logAct(`${pm.active ? 'Desactivó' : 'Activó'} el método de pago ${pm.name}`)
                                 setPaymentsSaved(true)
                                 setTimeout(() => setPaymentsSaved(false), 2000)
                                 cloudSync()
@@ -1853,6 +1903,7 @@ export default function Admin() {
                                 branchSet('payments', paymentMethods)
                                 localStorage.setItem('shopyfi_payments', JSON.stringify(paymentMethods))
                                 setEditingPayment(null)
+                                logAct('Cambió la configuración de un método de pago')
                                 setPaymentsSaved(true)
                                 setTimeout(() => setPaymentsSaved(false), 2000)
                                 cloudSync()
@@ -2140,6 +2191,35 @@ export default function Admin() {
                       </div>
                     )}
                     {!isOwner && <p className="text-[11px] text-gray-400 mt-3">Solo el propietario puede invitar o quitar personal.</p>}
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mt-4">
+                    <div className="flex items-center justify-between mb-3 gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-gray-900">Actividad</h3>
+                        <p className="text-xs text-gray-500">Lo que se ha hecho en el panel y quién lo hizo.</p>
+                      </div>
+                      <button onClick={refreshActivity} disabled={activityLoading} className="flex-shrink-0 text-xs bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-gray-600 px-3 py-1.5 rounded-lg transition-colors">
+                        {activityLoading ? 'Cargando…' : 'Actualizar'}
+                      </button>
+                    </div>
+                    {activity.length === 0 ? (
+                      <p className="text-xs text-gray-500 text-center py-6">{activityLoading ? 'Cargando actividad…' : 'Todavía no hay actividad registrada.'}</p>
+                    ) : (
+                      <div className="divide-y divide-gray-50 max-h-[420px] overflow-y-auto">
+                        {activity.slice(0, 100).map(a => (
+                          <div key={a.id} className="py-2.5 flex items-start gap-3">
+                            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${a.role === 'owner' ? 'bg-shopify-green text-white' : 'bg-gray-100 text-gray-600'}`}>
+                              {(a.actor || '?').charAt(0).toUpperCase()}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm text-gray-900"><span className="font-medium">{a.actor}</span> <span className="text-gray-600">· {a.text}</span></p>
+                              <p className="text-[11px] text-gray-400">{new Date(a.at).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               ) : settingsView === 'socials' ? (

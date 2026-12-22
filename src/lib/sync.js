@@ -278,6 +278,7 @@ async function fetchPublicStore() {
       .not('id', 'like', 'sub_%')
       .not('id', 'like', 'priv_%')
       .not('id', 'like', 'staff_%')
+      .not('id', 'like', 'log_%')
       .order('updated_at', { ascending: false })
       .limit(1)
 

@@ -57,7 +57,6 @@ export default function CartDrawer() {
   const [shippingId, setShippingId] = useState(null)
   const [orderError, setOrderError] = useState('')
   const shipping = availableShipping.find(o => o.id === shippingId) || availableShipping[0] || null
-  const shippingCost = shipping ? shipping.price : 0
   const addressMissing = !!shipping?.needsAddress && !customerInfo.address.trim()
   const storeName = localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
 
@@ -78,7 +77,10 @@ export default function CartDrawer() {
 
   // The coupon only counts while the cart still reaches its minimum purchase
   const couponValid = !!appliedCoupon && total >= (Number(appliedCoupon.minPurchase) || 0)
-  const discountAmount = couponValid
+  // An "Envío gratis" coupon takes the shipping cost off, not a part of the products
+  const freeShippingCoupon = couponValid && appliedCoupon.type === 'shipping'
+  const shippingCost = shipping && !freeShippingCoupon ? shipping.price : 0
+  const discountAmount = couponValid && !freeShippingCoupon
     ? Math.min(
         total,
         appliedCoupon.type === 'percent'
@@ -117,6 +119,7 @@ export default function CartDrawer() {
       storeUid: localStorage.getItem('shopyfi_store_uid') || null,
       stockPending: true, // the admin panel discounts the stock when it sees the order
       discount: discountAmount > 0 ? { code: appliedCoupon?.code, amount: discountAmount } : null,
+      freeShippingCode: freeShippingCoupon ? appliedCoupon.code : null,
       customer: customerInfo,
       paymentMethod: { id: selectedPayment.id, name: selectedPayment.name, icon: selectedPayment.icon, config: selectedPayment.config },
       status: selectedPayment.id === 'cash' ? 'pending_delivery' : 'pending_payment',
@@ -482,7 +485,7 @@ export default function CartDrawer() {
                         <Tag size={13} className="text-green-600" />
                         <span className="text-xs font-medium text-green-700">{appliedCoupon.code}</span>
                         <span className="text-xs text-green-600">
-                          -{appliedCoupon.type === 'percent' ? `${appliedCoupon.value}%` : `$${Number(appliedCoupon.value).toLocaleString()}`}
+                          {appliedCoupon.type === 'shipping' ? 'Envío gratis' : `-${appliedCoupon.type === 'percent' ? `${appliedCoupon.value}%` : `$${Number(appliedCoupon.value).toLocaleString()}`}`}
                         </span>
                       </div>
                       <button onClick={() => setAppliedCoupon(null)} className="text-green-500 hover:text-green-700">
