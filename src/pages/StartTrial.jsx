@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { Zap, ArrowRight, Check, Store, Eye, EyeOff, ShieldCheck, Copy } from 'lucide-react'
+import { isPinFree } from '../lib/sync'
 
 export default function StartTrial() {
   const [searchParams] = useSearchParams()
@@ -38,13 +39,34 @@ export default function StartTrial() {
   const storeSlug = (form.storeName || 'mi-tienda').toLowerCase().replace(/\s+/g, '-')
   const storeUrl = `${storeSlug}.myshopyfi.com`
 
-  const [generatedPin] = useState(() => {
+  const [generatedPin, setGeneratedPin] = useState(() => {
     const existing = localStorage.getItem('shopyfi_admin_pin')
     if (existing) return existing
     const pin = String(Math.floor(1000 + Math.random() * 9000))
     localStorage.setItem('shopyfi_admin_pin', pin)
     return pin
   })
+
+  // A brand new store (never synced) must not share its PIN with another store:
+  // ask the cloud and pick another PIN until a free one is found.
+  useEffect(() => {
+    if (localStorage.getItem('shopyfi_cloud_time') || sessionStorage.getItem('shopyfi_pin_checked')) return
+    let cancelled = false
+    ;(async () => {
+      let pin = localStorage.getItem('shopyfi_admin_pin')
+      for (let i = 0; i < 20 && pin; i++) {
+        if (await isPinFree(pin)) break
+        pin = String(Math.floor(1000 + Math.random() * 9000))
+      }
+      if (cancelled || !pin) return
+      sessionStorage.setItem('shopyfi_pin_checked', '1')
+      if (pin !== localStorage.getItem('shopyfi_admin_pin')) {
+        localStorage.setItem('shopyfi_admin_pin', pin)
+        setGeneratedPin(pin)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
   const [pinCopied, setPinCopied] = useState(false)
 
   const handleCopyUrl = () => {

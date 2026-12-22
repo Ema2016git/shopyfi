@@ -14,6 +14,19 @@ const STAFF_KEY = 'shopyfi_staff'
 const ROLE_KEY = 'admin_role' // sessionStorage: 'owner' or the staff id
 const OLD_DATE = '2000-01-01T00:00:00.000Z' // never "the most recent row"
 
+// What each kind of staff member can open in the panel (null = everything).
+// Nobody but the owner can invite people or change the PIN.
+export const STAFF_ROLES = {
+  full: { label: 'Acceso completo', desc: 'Todo el panel', sections: null },
+  catalog: {
+    label: 'Productos y pedidos',
+    desc: 'Pedidos, productos, clientes, contenido, marketing y descuentos',
+    sections: ['home', 'orders', 'products', 'customers', 'content', 'marketing', 'discounts'],
+  },
+  orders: { label: 'Solo pedidos', desc: 'Pedidos y clientes', sections: ['orders', 'customers'] },
+}
+export const roleOf = (member) => STAFF_ROLES[member?.role] ? member.role : 'full'
+
 export function getStaff() {
   try {
     const list = JSON.parse(localStorage.getItem(STAFF_KEY) || '[]')
@@ -43,11 +56,26 @@ export function getSessionStaff() {
   return getStaff().find(s => s.id === role) || null
 }
 
+/** Sections of the panel this session may open (null = all of them). */
+export function sessionSections() {
+  if (isOwnerSession()) return null
+  const member = getSessionStaff()
+  // Unknown staff (removed, or not loaded yet): the least possible
+  if (!member) return STAFF_ROLES.orders.sections
+  return STAFF_ROLES[roleOf(member)].sections
+}
+
+/** Change what a staff member can open. */
+export function updateStaffRole(id, role) {
+  if (!STAFF_ROLES[role]) return
+  saveStaff(getStaff().map(s => s.id === id ? { ...s, role } : s))
+}
+
 /**
  * Create a staff member with a new PIN. Returns the member, or null when the
  * PIN could not be registered in the cloud (no connection).
  */
-export async function inviteStaff(name) {
+export async function inviteStaff(name, role = 'full') {
   const ownerPin = localStorage.getItem('shopyfi_admin_pin')
   const staff = getStaff()
   const taken = new Set([ownerPin, ...staff.map(s => s.pin)])
@@ -81,6 +109,7 @@ export async function inviteStaff(name) {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       name,
       pin,
+      role: STAFF_ROLES[role] ? role : 'full',
       createdAt: new Date().toISOString(),
     }
     saveStaff([...staff, member])

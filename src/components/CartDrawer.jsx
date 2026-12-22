@@ -157,6 +157,26 @@ export default function CartDrawer() {
             }),
           }).catch(() => {})
         }
+        // Tell the store owner too, when they asked for it in Notificaciones
+        const notif = JSON.parse(localStorage.getItem('shopyfi_notifications') || '{}')
+        if (emailjs.publicKey && emailjs.serviceId && emailjs.templateId && notif.adminNewOrder !== false && notif.adminEmail) {
+          const lines = order.items.map(i => `• ${i.name} x${i.qty} — $${(i.price * i.qty).toLocaleString()}`).join('\n')
+          fetch('https://api.emailjs.com/api/v1.0/email/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              service_id: emailjs.serviceId,
+              template_id: emailjs.templateId,
+              user_id: emailjs.publicKey,
+              template_params: {
+                to_email: notif.adminEmail,
+                to_name: storeName,
+                subject: `🛒 Nuevo pedido #${order.id} — $${order.total.toLocaleString()}`,
+                message: `Tienes un pedido nuevo en ${storeName}.\n\n👤 ${customerInfo.name} — ${customerInfo.email}${customerInfo.phone ? `\n📱 ${customerInfo.phone}` : ''}${customerInfo.address ? `\n📍 ${customerInfo.address}` : ''}\n\n📦 Productos:\n${lines}${order.shipping ? `\n\n🚚 ${order.shipping.name}` : ''}\n\n💰 Total: $${order.total.toLocaleString()} MXN\n💳 ${order.paymentMethod.name}\n\nÁbrelo en tu panel, en Pedidos.`,
+              },
+            }),
+          }).catch(() => {})
+        }
       } catch {}
     })
   }

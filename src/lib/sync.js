@@ -237,6 +237,23 @@ export async function syncToCloud() {
 }
 
 /**
+ * Is this PIN unused in the cloud? A new store must not get the PIN of an
+ * existing one: it would load (and overwrite) that store's data.
+ * When the cloud can't be asked, the PIN is taken as free.
+ */
+export async function isPinFree(pin) {
+  if (!isSupabaseReady()) return true
+  try {
+    const { data: rows, error } = await supabase
+      .from('stores').select('id').in('id', [pin, `staff_${pin}`]).limit(1)
+    if (error) return true
+    return !rows || rows.length === 0
+  } catch {
+    return true
+  }
+}
+
+/**
  * Change the PIN of the store. The PIN is the id of the store in the cloud, so
  * the store is saved under the new PIN, the staff is pointed to it and the old
  * PIN is left closed. Returns '' when done, or the reason it could not be done.

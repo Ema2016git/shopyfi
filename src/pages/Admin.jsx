@@ -5,7 +5,7 @@ import { loadOrdersFromCloud, updateOrderInCloud, deleteOrderFromCloud } from '.
 import { loadSubscribers, deleteSubscriber } from '../lib/subscribers'
 import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
 import { logActivity, loadActivity, actorName } from '../lib/activity'
-import { getStaff, inviteStaff, removeStaff, isOwnerSession, getSessionStaff, clearSessionRole } from '../lib/staff'
+import { getStaff, inviteStaff, removeStaff, isOwnerSession, getSessionStaff, clearSessionRole, sessionSections, updateStaffRole, STAFF_ROLES, roleOf } from '../lib/staff'
 import {
   Home, Package, ShoppingCart, Users, BarChart3, Megaphone,
   Settings, ChevronRight, ChevronDown, Plus, ArrowUpRight, TrendingUp,
@@ -52,7 +52,10 @@ export default function Admin() {
     searchParams.get('store') || localStorage.getItem('shopyfi_store_name') || 'Mi tienda'
   )
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [activeNav, setActiveNav] = useState('home')
+  const [activeNav, setActiveNav] = useState(() => {
+    const allowed = sessionSections()
+    return !allowed || allowed.includes('home') ? 'home' : allowed[0]
+  })
   const [channelsOpen, setChannelsOpen] = useState(true)
   const [setupOpen, setSetupOpen] = useState(true)
 
@@ -348,6 +351,19 @@ export default function Admin() {
 
   // ── Personal (staff) ──
   const isOwner = isOwnerSession()
+  // Sections this person may open (their role). null = all
+  const allowedSections = sessionSections()
+  const canSee = (id) => !allowedSections || allowedSections.includes(id)
+  useEffect(() => {
+    if (!canSee(activeNav)) setActiveNav(allowedSections[0])
+  }, [activeNav])
+  const [inviteRole, setInviteRole] = useState('full')
+  const handleStaffRole = (member, role) => {
+    updateStaffRole(member.id, role)
+    setStaff(getStaff())
+    logAct(`Cambió el acceso de ${member.name} a "${STAFF_ROLES[role].label}"`)
+    cloudSync()
+  }
   const [staff, setStaff] = useState(() => getStaff())
   const [showInviteForm, setShowInviteForm] = useState(false)
   const [inviteName, setInviteName] = useState('')
@@ -363,14 +379,15 @@ export default function Admin() {
     const name = inviteName.trim()
     if (!name || inviting) return
     setInviting(true)
-    const member = await inviteStaff(name)
+    const member = await inviteStaff(name, inviteRole)
     setInviting(false)
     if (!member) {
       alert('No se pudo crear la invitación. Revisa tu conexión e inténtalo de nuevo.')
       return
     }
     setStaff(getStaff())
-    logAct(`Invitó a ${member.name} como personal`)
+    logAct(`Invitó a ${member.name} como personal (${STAFF_ROLES[roleOf(member)].label})`)
+    setInviteRole('full')
     setNewStaffId(member.id)
     setShownPins(prev => [...prev, member.id])
     setInviteName('')
@@ -439,6 +456,7 @@ export default function Admin() {
       }
       // Load orders from cloud
       loadOrdersFromCloud().then(orders => {
+        noteOrdersRef.current(orders)
         setAdminOrders(reserveStockForOrders(orders))
       })
       // Newsletter subscribers are saved by visitors in the cloud: bring them in
@@ -460,6 +478,42 @@ export default function Admin() {
   useEffect(() => {
     if (settingsView === 'users') refreshActivity()
   }, [settingsView])
+
+  // ── Pedidos nuevos: se revisa la nube cada minuto y se avisa en pantalla ──
+  const reserveRef = useRef(null)
+  reserveRef.current = reserveStockForOrders
+  const knownOrders = useRef(null) // ids already seen (null = nothing loaded yet)
+  const [newOrderNotice, setNewOrderNotice] = useState(null) // { count, name, total }
+  const noteOrders = (orders) => {
+    if (knownOrders.current) {
+      const fresh = orders.filter(o => !knownOrders.current.has(o.id))
+      if (fresh.length > 0) {
+        setNewOrderNotice(prev => ({
+          count: (prev?.count || 0) + fresh.length,
+          name: fresh[0].customer?.name || 'Cliente',
+          total: Number(fresh[0].total) || 0,
+        }))
+      }
+    }
+    knownOrders.current = new Set([...(knownOrders.current || []), ...orders.map(o => o.id)])
+  }
+  const noteOrdersRef = useRef(noteOrders)
+  noteOrdersRef.current = noteOrders
+  useEffect(() => {
+    if (!adminReady) return
+    const timer = setInterval(() => {
+      loadOrdersFromCloud().then(orders => {
+        noteOrdersRef.current(orders)
+        setAdminOrders(reserveRef.current(orders))
+      })
+    }, 60000)
+    return () => clearInterval(timer)
+  }, [adminReady])
+  useEffect(() => {
+    document.title = newOrderNotice
+      ? `(${newOrderNotice.count}) Pedido nuevo — ${storeName}`
+      : `${storeName} — Admin`
+  }, [newOrderNotice, storeName])
 
   useEffect(() => {
     branchSet('setup_done', setupDone)
@@ -835,6 +889,24 @@ export default function Admin() {
 
   return (
     <div className="min-h-screen bg-[#f1f1f1] flex">
+      {newOrderNotice && canSee('orders') && (
+        <div className="fixed top-3 right-3 z-[70] bg-white border border-green-200 shadow-lg rounded-xl px-4 py-3 flex items-center gap-3 max-w-sm">
+          <span className="text-xl">🛒</span>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-gray-900">
+              {newOrderNotice.count === 1 ? 'Pedido nuevo' : `${newOrderNotice.count} pedidos nuevos`}
+            </p>
+            <p className="text-xs text-gray-500 truncate">{newOrderNotice.name} — ${newOrderNotice.total.toLocaleString()}</p>
+          </div>
+          <button
+            onClick={() => { setActiveNav('orders'); setSettingsView(null); setNewOrderNotice(null) }}
+            className="text-xs bg-shopify-green hover:bg-shopify-green-hover text-white px-3 py-1.5 rounded-lg font-medium transition-colors flex-shrink-0"
+          >
+            Ver
+          </button>
+          <button onClick={() => setNewOrderNotice(null)} className="text-gray-400 hover:text-gray-600 flex-shrink-0" title="Cerrar"><X size={14} /></button>
+        </div>
+      )}
       {sidebarOpen && (
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
@@ -854,7 +926,7 @@ export default function Admin() {
         {/* Branch (Sucursal) selector */}
         <div className="px-2.5 pb-1.5 relative">
           <button
-            onClick={() => setShowBranchMenu(!showBranchMenu)}
+            onClick={() => canSee('settings') && setShowBranchMenu(!showBranchMenu)}
             className="w-full flex items-center gap-2 bg-[#2a2a3e] hover:bg-[#3a3a4e] rounded-lg px-2.5 py-[6px] text-[12px] transition-colors"
           >
             <MapPin size={13} className="text-shopify-green flex-shrink-0" />
@@ -974,7 +1046,7 @@ export default function Admin() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-1.5 py-1">
-          {NAV_ITEMS.map(({ icon: Icon, label, id, badge }) => {
+          {NAV_ITEMS.filter(n => canSee(n.id)).map(({ icon: Icon, label, id, badge }) => {
             const pendingOrders = id === 'orders' ? (() => { try { return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]').filter(o => o.status === 'pending_payment' || o.status === 'pending').length } catch { return 0 } })() : 0
             return (
             <button
@@ -996,7 +1068,7 @@ export default function Admin() {
             )
           })}
 
-          <div className="mt-3 mb-1">
+          <div className={`mt-3 mb-1 ${SALES_CHANNELS.some(c => canSee(c.id)) ? '' : 'hidden'}`}>
             <button
               onClick={() => setChannelsOpen(!channelsOpen)}
               className="flex items-center gap-1 px-2.5 py-1 text-[11px] text-[#8c8c9a] uppercase tracking-wider hover:text-white transition-colors w-full"
@@ -1005,7 +1077,7 @@ export default function Admin() {
               Canales de venta
             </button>
           </div>
-          {channelsOpen && SALES_CHANNELS.map(({ icon: Icon, label, id, badge }) => (
+          {channelsOpen && SALES_CHANNELS.filter(c => canSee(c.id)).map(({ icon: Icon, label, id, badge }) => (
             <button
               key={id}
               onClick={() => { setActiveNav(id); setSettingsView(null) }}
@@ -1023,6 +1095,7 @@ export default function Admin() {
         <div className="px-1.5 pb-2 space-y-[1px]">
           <button
             onClick={() => { setActiveNav('settings'); setSettingsView(null) }}
+            style={canSee('settings') ? undefined : { display: 'none' }}
             className={`w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors ${
               activeNav === 'settings' ? 'bg-[#2a2a3e] text-white' : 'hover:bg-[#2a2a3e]/50 hover:text-white'
             }`}
@@ -1034,11 +1107,11 @@ export default function Admin() {
             <ExternalLink size={16} strokeWidth={1.8} />
             <span>Ver tienda</span>
           </Link>
-          <button onClick={handleExportData} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-[#2a2a3e]/50 hover:text-white">
+          <button onClick={handleExportData} style={canSee('settings') ? undefined : { display: 'none' }} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-[#2a2a3e]/50 hover:text-white">
             <Download size={16} strokeWidth={1.8} />
             <span>Exportar datos</span>
           </button>
-          <button onClick={handleImportData} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-[#2a2a3e]/50 hover:text-white">
+          <button onClick={handleImportData} style={canSee('settings') ? undefined : { display: 'none' }} className="w-full flex items-center gap-2.5 px-2.5 py-[6px] rounded-lg transition-colors hover:bg-[#2a2a3e]/50 hover:text-white">
             <Upload size={16} strokeWidth={1.8} />
             <span>Importar datos</span>
           </button>
@@ -1554,7 +1627,7 @@ export default function Admin() {
           {activeNav === 'orders' && (() => {
             const orders = adminOrders
             const refreshOrders = () => {
-              loadOrdersFromCloud().then(o => setAdminOrders(reserveStockForOrders(o)))
+              loadOrdersFromCloud().then(o => { noteOrders(o); setNewOrderNotice(null); setAdminOrders(reserveStockForOrders(o)) })
             }
             const updateOrderStatus = (orderId, newStatus) => {
               const order = orders.find(o => o.id === orderId)
@@ -2090,6 +2163,23 @@ export default function Admin() {
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
                     <h3 className="text-sm font-semibold text-gray-900 mb-1">Notificaciones al administrador</h3>
                     <p className="text-xs text-gray-500 mb-4">Emails que tú recibes sobre tu tienda.</p>
+                    <div className="mb-3">
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Email donde recibes los avisos</label>
+                      <input
+                        type="email"
+                        value={notifications.adminEmail || ''}
+                        onChange={e => setNotifications({ ...notifications, adminEmail: e.target.value })}
+                        onBlur={() => {
+                          const updated = { ...notifications, adminEmail: (notifications.adminEmail || '').trim() }
+                          setNotifications(updated)
+                          localStorage.setItem('shopyfi_notifications', JSON.stringify(updated))
+                          cloudSync()
+                        }}
+                        placeholder="tu@email.com"
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                      />
+                      <p className="text-[11px] text-gray-500 mt-1.5">Se usa para el aviso de "Nuevo pedido". Necesita que el email (EmailJS) esté configurado en Marketing, y cada aviso cuenta dentro de tu límite mensual de envíos.</p>
+                    </div>
                     <div className="space-y-2">
                       {[
                         { key: 'adminNewOrder', label: 'Nuevo pedido', desc: 'Recibe un aviso cada vez que un cliente compra' },
@@ -2187,6 +2277,10 @@ export default function Admin() {
                           maxLength={40}
                           className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
                         />
+                        <label className="block text-xs font-medium text-gray-700 mb-1 mt-3">Qué puede hacer</label>
+                        <select value={inviteRole} onChange={e => setInviteRole(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-shopify-green">
+                          {Object.entries(STAFF_ROLES).map(([key, r]) => <option key={key} value={key}>{r.label} — {r.desc}</option>)}
+                        </select>
                         <p className="text-[11px] text-gray-500 mt-1.5">Se creará un PIN de 4 dígitos para que entre al panel desde su propio dispositivo.</p>
                         <div className="flex justify-end gap-2 mt-3">
                           <button onClick={() => { setShowInviteForm(false); setInviteName('') }} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs hover:bg-white">Cancelar</button>
@@ -2215,11 +2309,19 @@ export default function Admin() {
                                 <div className="flex-1 min-w-0">
                                   <p className="text-sm font-medium text-gray-900 truncate">{m.name}</p>
                                   <p className="text-xs text-gray-500">
-                                    Personal · PIN <span className="font-mono">{pinVisible ? m.pin : '••••'}</span>
+                                    {STAFF_ROLES[roleOf(m)].label} · PIN <span className="font-mono">{pinVisible ? m.pin : '••••'}</span>
                                   </p>
                                 </div>
                                 {isOwner && (
                                   <div className="flex items-center gap-1 flex-shrink-0">
+                                    <select
+                                      value={roleOf(m)}
+                                      onChange={e => handleStaffRole(m, e.target.value)}
+                                      title="Qué puede hacer"
+                                      className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-shopify-green max-w-[150px]"
+                                    >
+                                      {Object.entries(STAFF_ROLES).map(([key, r]) => <option key={key} value={key}>{r.label}</option>)}
+                                    </select>
                                     <button
                                       onClick={() => setShownPins(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])}
                                       title={pinVisible ? 'Ocultar PIN' : 'Ver PIN'}
