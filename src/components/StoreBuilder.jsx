@@ -410,7 +410,7 @@ export default function StoreBuilder({ onSave }) {
     if (bid) localStorage.setItem(`shopyfi_b_${bid}_sections`, JSON.stringify(sections))
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
-    if (onSave) onSave()
+    if (onSave) onSave(sections)
   }
 
   const handleReset = () => {

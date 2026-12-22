@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
-import { syncToCloud, pullFromCloud, getSyncError } from '../lib/sync'
+import { syncToCloud, pullFromCloud, getSyncError, getStoreUrl, changeStorePin, wasStoreMoved } from '../lib/sync'
 import { loadOrdersFromCloud, updateOrderInCloud, deleteOrderFromCloud } from '../lib/orders'
 import { loadSubscribers, deleteSubscriber } from '../lib/subscribers'
 import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
@@ -327,6 +327,25 @@ export default function Admin() {
     loadActivity().then(list => { setActivity(list); setActivityLoading(false) })
   }
 
+  // ── Cambiar el PIN del propietario ──
+  const [showPinForm, setShowPinForm] = useState(false)
+  const [newPin, setNewPin] = useState('')
+  const [pinChanging, setPinChanging] = useState(false)
+  const [pinMessage, setPinMessage] = useState(null) // { ok, text }
+  const handleChangePin = async () => {
+    if (pinChanging || newPin.length !== 4) return
+    if (!confirm(`¿Cambiar el PIN de la tienda a ${newPin}? El PIN anterior dejará de funcionar en todos los dispositivos.`)) return
+    setPinChanging(true)
+    const problem = await changeStorePin(newPin)
+    setPinChanging(false)
+    setSyncError(getSyncError())
+    if (problem) { setPinMessage({ ok: false, text: problem }); return }
+    setPinMessage({ ok: true, text: `Listo. Tu PIN nuevo es ${newPin}. Anótalo: el anterior ya no funciona.` })
+    setNewPin('')
+    setShowPinForm(false)
+    logAct('Cambió el PIN de la tienda')
+  }
+
   // ── Personal (staff) ──
   const isOwner = isOwnerSession()
   const [staff, setStaff] = useState(() => getStaff())
@@ -380,6 +399,15 @@ export default function Admin() {
   // On mount: pull latest data from cloud, then reload all states
   useEffect(() => {
     pullFromCloud().then(pulled => {
+      // The owner changed the PIN on another device: this one must sign in again
+      if (wasStoreMoved()) {
+        sessionStorage.removeItem('admin_unlocked')
+        clearSessionRole()
+        localStorage.removeItem('shopyfi_admin_pin')
+        alert('El PIN de esta tienda cambió. Vuelve a entrar con tu PIN.')
+        window.location.href = '/admin'
+        return
+      }
       // Someone from the staff whose access the owner removed: close the panel
       if (pulled && !isOwnerSession() && !getSessionStaff()) {
         sessionStorage.removeItem('admin_unlocked')
@@ -627,6 +655,7 @@ export default function Admin() {
     const updated = { ...notifications, [key]: !notifications[key] }
     setNotifications(updated)
     localStorage.setItem('shopyfi_notifications', JSON.stringify(updated))
+    logAct(`${updated[key] ? 'Activó' : 'Desactivó'} una notificación`)
     cloudSync()
   }
 
@@ -1167,9 +1196,9 @@ export default function Admin() {
                       <h3 className="text-sm font-semibold text-gray-900 mb-1">📱 QR de tu tienda</h3>
                       <p className="text-xs text-gray-500 mb-3">Escanea o comparte para abrir tu tienda desde cualquier dispositivo.</p>
                       <div className="flex items-center gap-2 bg-gray-50 rounded-lg px-3 py-2 mb-3">
-                        <span className="text-xs text-gray-600 font-mono truncate">{window.location.origin}/tienda</span>
+                        <span className="text-xs text-gray-600 font-mono truncate">{getStoreUrl()}</span>
                         <button
-                          onClick={() => { navigator.clipboard.writeText(window.location.origin + '/tienda'); setQrCopied(true); setTimeout(() => setQrCopied(false), 2000) }}
+                          onClick={() => { navigator.clipboard.writeText(getStoreUrl()); setQrCopied(true); setTimeout(() => setQrCopied(false), 2000) }}
                           className="text-xs text-shopify-green hover:underline flex-shrink-0 font-medium"
                         >
                           {qrCopied ? '✅ Copiado' : '📋 Copiar'}
@@ -1179,7 +1208,7 @@ export default function Admin() {
                         <button
                           onClick={() => {
                             const link = document.createElement('a')
-                            link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(window.location.origin + '/tienda')}`
+                            link.href = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(getStoreUrl())}`
                             link.download = 'mi-tienda-qr.png'
                             link.click()
                           }}
@@ -1190,9 +1219,9 @@ export default function Admin() {
                         <button
                           onClick={() => {
                             if (navigator.share) {
-                              navigator.share({ title: storeName, url: window.location.origin + '/tienda' })
+                              navigator.share({ title: storeName, url: getStoreUrl() })
                             } else {
-                              navigator.clipboard.writeText(window.location.origin + '/tienda')
+                              navigator.clipboard.writeText(getStoreUrl())
                               setQrCopied(true); setTimeout(() => setQrCopied(false), 2000)
                             }
                           }}
@@ -1205,7 +1234,7 @@ export default function Admin() {
                     <div className="flex-shrink-0 ml-4">
                       <div className="bg-white border-2 border-gray-100 rounded-xl p-2 shadow-sm">
                         <img
-                          src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/tienda')}`}
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(getStoreUrl())}`}
                           alt="QR Code"
                           width={120}
                           height={120}
@@ -1744,7 +1773,7 @@ export default function Admin() {
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Nombre de la tienda</label>
                       <input type="text" value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green" />
-                      <p className="text-xs text-gray-400 mt-1">URL: {window.location.origin}/tienda</p>
+                      <p className="text-xs text-gray-400 mt-1">URL: {getStoreUrl()}</p>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Moneda</label>
@@ -1927,7 +1956,7 @@ export default function Admin() {
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 mb-4">
                     <div className="flex items-center justify-between">
                       <div>
-                        <a href={`${window.location.origin}/tienda`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-shopify-green hover:underline">{window.location.host}/tienda</a>
+                        <a href={getStoreUrl()} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-shopify-green hover:underline">{window.location.host}/tienda</a>
                         <p className="text-xs text-gray-500 mt-0.5">Dominio actual · Vercel</p>
                       </div>
                       <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Activo</span>
@@ -2098,6 +2127,39 @@ export default function Admin() {
                       </div>
                       <span className="ml-auto text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Propietario</span>
                     </div>
+                    {isOwner && (
+                      <div className="mt-3">
+                        {pinMessage && (
+                          <p className={`text-xs rounded-lg px-3 py-2 mb-2 ${pinMessage.ok ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-600 border border-red-200'}`}>{pinMessage.text}</p>
+                        )}
+                        {!showPinForm ? (
+                          <button onClick={() => { setShowPinForm(true); setPinMessage(null) }} className="text-xs font-medium text-shopify-green hover:underline">
+                            Cambiar PIN
+                          </button>
+                        ) : (
+                          <div className="bg-gray-50 rounded-lg p-4">
+                            <label className="block text-xs font-medium text-gray-700 mb-1">PIN nuevo (4 dígitos)</label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              maxLength={4}
+                              value={newPin}
+                              onChange={e => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                              placeholder="0000"
+                              className="w-28 px-3 py-2 border border-gray-200 rounded-lg text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                            />
+                            <p className="text-[11px] text-gray-500 mt-1.5">El PIN anterior dejará de funcionar. Tu personal conserva sus propios PIN.</p>
+                            <div className="flex gap-2 mt-3">
+                              <button onClick={() => { setShowPinForm(false); setNewPin('') }} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs hover:bg-white">Cancelar</button>
+                              <button onClick={handleChangePin} disabled={newPin.length !== 4 || pinChanging} className="px-3 py-1.5 bg-shopify-green hover:bg-shopify-green-hover disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors">
+                                {pinChanging ? 'Cambiando…' : 'Cambiar PIN'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm p-5">
                     <div className="flex items-center justify-between mb-3 gap-3">
@@ -2252,6 +2314,7 @@ export default function Admin() {
                       <button
                         onClick={() => {
                           localStorage.setItem('shopyfi_socials', JSON.stringify(socials))
+                          logAct('Cambió las redes sociales')
                           cloudSync()
                           alert('✅ Redes sociales guardadas')
                         }}
@@ -2470,7 +2533,7 @@ export default function Admin() {
           {/* ===== BUILDER (PRIME) ===== */}
           {activeNav === 'builder' && (
             <div className="h-[calc(100vh-64px)] -m-6 -mb-6">
-              <StoreBuilder onSave={cloudSync} />
+              <StoreBuilder onSave={() => { logAct('Guardó cambios en el Editor Visual'); cloudSync() }} />
             </div>
           )}
 
@@ -3104,6 +3167,7 @@ export default function Admin() {
                         onClick={() => {
                           if (!testimonialForm.name || !testimonialForm.text) return
                           const updated = [...testimonials, { id: Date.now(), ...testimonialForm }]
+                          logAct(`Agregó el testimonio de ${testimonialForm.name}`)
                           setTestimonials(updated)
                           branchSet('testimonials', updated)
                           localStorage.setItem('shopyfi_testimonials', JSON.stringify(updated))
@@ -3128,6 +3192,7 @@ export default function Admin() {
                       </div>
                       <button onClick={() => {
                         const updated = testimonials.filter(x => x.id !== t.id)
+                        logAct(`Eliminó el testimonio de ${t.name}`)
                         setTestimonials(updated)
                         branchSet('testimonials', updated)
                         localStorage.setItem('shopyfi_testimonials', JSON.stringify(updated))

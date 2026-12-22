@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { QrCode, Download, Copy, Check } from 'lucide-react'
+import { getStoreUrl } from '../lib/sync'
 
 function generateQRUrl(text, size = 300) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(text)}&format=png&margin=10`
@@ -7,7 +8,7 @@ function generateQRUrl(text, size = 300) {
 
 export default function StoreQR() {
   const [copied, setCopied] = useState(false)
-  const storeUrl = `${window.location.origin}/tienda`
+  const storeUrl = getStoreUrl()
   const qrUrl = generateQRUrl(storeUrl, 400)
 
   const handleCopy = () => {

@@ -1,6 +1,6 @@
 import { supabase, isSupabaseReady } from './supabase'
 import { getBranches, BRANCH_KEYS } from './branches'
-import { isOwnerSession } from './staff'
+import { isOwnerSession, getStaff } from './staff'
 
 function getStoreId() {
   return localStorage.getItem('shopyfi_admin_pin') || null
@@ -8,6 +8,14 @@ function getStoreId() {
 
 let hasPulled = false
 let lastSyncError = '' // '' = everything fine
+let storeMoved = false // the owner changed the PIN: this device holds the old one
+
+/** True when the PIN of this store was changed somewhere else. */
+export function wasStoreMoved() {
+  return storeMoved
+}
+
+const MOVED_MESSAGE = 'El PIN de esta tienda cambió. Vuelve a entrar con el PIN nuevo.'
 
 /** Message of the last sync problem ('' when the cloud is up to date). */
 export function getSyncError() {
@@ -34,6 +42,12 @@ function ensureStoreUid() {
     localStorage.setItem('shopyfi_store_uid', uid)
   }
   return uid
+}
+
+/** Link of the storefront of THIS store (the ?s= tells which store to show). */
+export function getStoreUrl() {
+  const uid = getStoreUid()
+  return `${window.location.origin}/tienda${uid ? `?s=${uid}` : ''}`
 }
 
 /** Bring the security question of this store (best effort). */
@@ -127,6 +141,12 @@ export async function pullFromCloud() {
     }
 
     const parsed = JSON.parse(row.data)
+    if (parsed.shopyfi_moved) {
+      // Old PIN: never push from here, it would bring the old store back
+      storeMoved = true
+      lastSyncError = MOVED_MESSAGE
+      return false
+    }
     // Restore ALL keys from cloud
     if (!applyCloudData(parsed)) {
       lastSyncError = 'El almacenamiento de este navegador está lleno y no se pudo cargar la tienda completa. Borra los datos del sitio y vuelve a entrar con tu PIN.'
@@ -216,6 +236,62 @@ export async function syncToCloud() {
   }
 }
 
+/**
+ * Change the PIN of the store. The PIN is the id of the store in the cloud, so
+ * the store is saved under the new PIN, the staff is pointed to it and the old
+ * PIN is left closed. Returns '' when done, or the reason it could not be done.
+ */
+export async function changeStorePin(newPin) {
+  const oldPin = getStoreId()
+  if (!/^\d{4}$/.test(newPin)) return 'El PIN debe tener 4 dígitos.'
+  if (newPin === oldPin) return 'Ese ya es tu PIN.'
+  if (getStaff().some(s => s.pin === newPin)) return 'Ese PIN ya lo usa alguien de tu personal.'
+  if (!isSupabaseReady()) {
+    localStorage.setItem('shopyfi_admin_pin', newPin)
+    return ''
+  }
+  if (!hasPulled || lastSyncError || !oldPin) return 'Ahora no hay conexión con la nube. Recarga la página e inténtalo de nuevo.'
+
+  try {
+    const { data: clash, error: readError } = await supabase
+      .from('stores').select('id').in('id', [newPin, `staff_${newPin}`]).limit(1)
+    if (readError) return 'No se pudo comprobar el PIN. Revisa tu conexión.'
+    if (clash && clash.length > 0) return 'Ese PIN no está disponible. Elige otro.'
+
+    // 1. Save the store under the new PIN
+    localStorage.setItem('shopyfi_admin_pin', newPin)
+    await syncToCloud()
+    if (lastSyncError) {
+      localStorage.setItem('shopyfi_admin_pin', oldPin)
+      return 'No se pudo guardar la tienda con el PIN nuevo. Revisa tu conexión.'
+    }
+
+    // 2. The staff keeps its PINs, now pointing to the new one
+    const staff = getStaff()
+    if (staff.length > 0) {
+      const { error } = await supabase.from('stores').upsert(staff.map(s => ({
+        id: `staff_${s.pin}`,
+        data: JSON.stringify({ store: newPin, name: s.name }),
+        updated_at: PRIVATE_ROW_DATE,
+      })))
+      if (error) console.warn('[sync] Staff not moved to the new PIN:', error.message)
+    }
+
+    // 3. Close the old PIN (a mark stays so nobody can reuse or revive it)
+    const { error: closeError } = await supabase.from('stores').upsert({
+      id: oldPin,
+      data: JSON.stringify({ shopyfi_moved: '1' }),
+      updated_at: PRIVATE_ROW_DATE,
+    })
+    await supabase.from('stores').delete().eq('id', privateRowId(oldPin))
+    if (closeError) return 'Tu PIN nuevo ya funciona, pero el anterior no se pudo desactivar. Revisa tu conexión y cambia el PIN otra vez.'
+    return ''
+  } catch (e) {
+    console.warn('[sync] PIN change error:', e)
+    return 'No se pudo cambiar el PIN. Revisa tu conexión e inténtalo de nuevo.'
+  }
+}
+
 export async function syncFromCloud() {
   return pullFromCloud()
 }
@@ -233,6 +309,7 @@ export async function loadStoreByPin(pin) {
 
   try {
     const parsed = JSON.parse(row.data)
+    if (parsed.shopyfi_moved) return false // a PIN that was replaced opens nothing
     if (!applyCloudData(parsed)) return false
     // The PIN is no longer inside the data: it is the id that was just found
     localStorage.setItem('shopyfi_admin_pin', pin)
@@ -262,12 +339,41 @@ export function loadPublicStore() {
   return publicLoadPromise
 }
 
+/** Which store should this visitor see: the one in the link, else the last one seen. */
+function wantedStoreUid() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('s')
+    if (fromUrl && /^[a-z0-9]{6,40}$/.test(fromUrl)) return fromUrl
+  } catch {}
+  const saved = getStoreUid()
+  return saved && /^[a-z0-9]{6,40}$/.test(saved) ? saved : null
+}
+
 async function fetchPublicStore() {
   if (!isSupabaseReady()) {
     return !!localStorage.getItem('shopyfi_admin_products')
   }
 
   try {
+    const wanted = wantedStoreUid()
+    if (wanted) {
+      const { data: own, error: ownError } = await supabase
+        .from('stores')
+        .select('data')
+        .like('data', `%"shopyfi_store_uid":"${wanted}"%`)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+      // No connection: keep what this device already has instead of another store
+      if (ownError) return !!localStorage.getItem('shopyfi_admin_products')
+      if (own && own.length > 0) {
+        const parsedOwn = JSON.parse(own[0].data)
+        if (!parsedOwn.shopyfi_moved && applyCloudData(parsedOwn, { skipPrivate: true })) {
+          console.log('[sync] Public store loaded OK')
+          return true
+        }
+      }
+    }
+
     // Orders, newsletter subscribers, private data and staff PINs live in the same
     // table (id = "order_..." / "sub_..." / "priv_..." / "staff_..."). Exclude them, otherwise the
     // most recent one would be loaded as if it were the store.
@@ -288,6 +394,7 @@ async function fetchPublicStore() {
     }
 
     const parsed = JSON.parse(rows[0].data)
+    if (parsed.shopyfi_moved) return !!localStorage.getItem('shopyfi_admin_products')
     // Restore ALL keys — not just a subset.
     // Don't overwrite PIN or security on visitor devices.
     if (!applyCloudData(parsed, { skipPrivate: true })) {
