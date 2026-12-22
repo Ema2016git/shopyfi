@@ -139,3 +139,51 @@ function loadOrdersLocal() {
     return JSON.parse(localStorage.getItem('shopyfi_orders') || '[]')
   } catch { return [] }
 }
+
+/** "ord-abc123 " -> "ORD-ABC123" ('' when it does not look like an order number). */
+export function cleanOrderId(raw) {
+  const id = String(raw || '').trim().replace(/^#/, '').toUpperCase()
+  return /^ORD-[A-Z0-9]{6,24}$/.test(id) ? id : ''
+}
+
+/** Link the customer can open to see how the order is going. */
+export function trackingUrl(orderId) {
+  const uid = getStoreUid()
+  return `${window.location.origin}/tienda/pedido?n=${encodeURIComponent(orderId)}${uid ? `&s=${uid}` : ''}`
+}
+
+/**
+ * What a customer may see of an order knowing only its number: status, items
+ * and totals. Never the name, email, phone or address.
+ * Returns the summary, false when there is no such order, null when it could
+ * not be asked.
+ */
+export async function fetchOrderForTracking(orderId) {
+  const id = cleanOrderId(orderId)
+  if (!id) return false
+  const summary = (o) => ({
+    id: o.id,
+    status: o.status || 'pending',
+    createdAt: o.createdAt || o.date || null,
+    items: (o.items || []).map(i => ({ name: i.name, qty: i.qty, price: i.price })),
+    shipping: o.shipping ? { name: o.shipping.name, price: o.shipping.price } : null,
+    total: o.total,
+    paymentMethod: typeof o.paymentMethod === 'string' ? o.paymentMethod : (o.paymentMethod?.name || ''),
+  })
+
+  if (!isSupabaseReady()) {
+    const local = loadOrdersLocal().find(o => o.id === id)
+    return local ? summary(local) : false
+  }
+  try {
+    const { data: row, error } = await supabase
+      .from('stores').select('data').eq('id', `order_${id}`).maybeSingle()
+    if (error) return null
+    if (!row) return false
+    const order = JSON.parse(row.data)
+    if (!belongsToThisStore(order)) return false
+    return summary(order)
+  } catch {
+    return null
+  }
+}

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { syncToCloud, pullFromCloud, getSyncError, getStoreUrl, changeStorePin, wasStoreMoved } from '../lib/sync'
-import { loadOrdersFromCloud, updateOrderInCloud, deleteOrderFromCloud } from '../lib/orders'
+import { loadOrdersFromCloud, updateOrderInCloud, deleteOrderFromCloud, trackingUrl } from '../lib/orders'
+import { sendStoreEmail, lowStockLimit, emailReady } from '../lib/email'
 import { loadSubscribers, deleteSubscriber } from '../lib/subscribers'
 import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
 import { logActivity, loadActivity, actorName } from '../lib/activity'
@@ -705,6 +706,31 @@ export default function Admin() {
     cloudSync()
   }
 
+  // Tell the customer by email when the order is shipped or delivered
+  const notifyCustomer = (order, status) => {
+    const kind = { shipped: 'orderShipped', completed: 'orderDelivered' }[status]
+    const to = order.customer?.email
+    if (!kind || !to || notifications[kind] === false || !emailReady()) return
+    const name = order.customer?.name || ''
+    const shipped = status === 'shipped'
+    sendStoreEmail({
+      to,
+      name,
+      subject: shipped ? `🚚 Tu pedido va en camino — ${storeName}` : `📦 Pedido entregado — ${storeName}`,
+      message: shipped
+        ? `¡Hola ${name}!\n\nTu pedido #${order.id} ya fue enviado.${order.shipping?.name ? `\n\n🚚 ${order.shipping.name}` : ''}\n\n🔎 Sigue tu pedido aquí:\n${trackingUrl(order.id)}\n\n¡Gracias por tu compra!\n${storeName}`
+        : `¡Hola ${name}!\n\nTu pedido #${order.id} fue entregado. Esperamos que lo disfrutes.\n\nSi algo no llegó como esperabas, responde a este correo y lo resolvemos.\n\n¡Gracias por tu compra!\n${storeName}`,
+    }).then(sent => {
+      logAct(sent
+        ? `Se envió al cliente el aviso de pedido ${shipped ? 'enviado' : 'entregado'} (${order.id})`
+        : `No se pudo enviar al cliente el aviso de pedido ${shipped ? 'enviado' : 'entregado'} (${order.id})`)
+    })
+  }
+
+  // Products with few units left
+  const lowStockAt = lowStockLimit(notifications)
+  const lowStockProducts = adminProducts.filter(p => p.stock !== null && p.stock !== undefined && Number(p.stock) <= lowStockAt)
+
   const handleToggleNotification = (key) => {
     const updated = { ...notifications, [key]: !notifications[key] }
     setNotifications(updated)
@@ -1172,6 +1198,31 @@ export default function Admin() {
               <div className="max-w-[800px]">
                 <AdminAIManager onNavigate={(nav) => setActiveNav(nav)} />
               </div>
+              {lowStockProducts.length > 0 && canSee('products') && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 max-w-[800px]">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-amber-900">
+                        ⚠️ {lowStockProducts.length === 1 ? '1 producto con inventario bajo' : `${lowStockProducts.length} productos con inventario bajo`}
+                      </p>
+                      <ul className="mt-2 space-y-1">
+                        {lowStockProducts.slice(0, 6).map(p => (
+                          <li key={p.id} className="text-xs text-amber-800 flex items-center gap-2">
+                            <span className="truncate">{p.name}</span>
+                            <span className={`flex-shrink-0 px-1.5 py-0.5 rounded-full font-medium ${Number(p.stock) === 0 ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>
+                              {Number(p.stock) === 0 ? 'Agotado' : `Quedan ${p.stock}`}
+                            </span>
+                          </li>
+                        ))}
+                        {lowStockProducts.length > 6 && <li className="text-xs text-amber-700">y {lowStockProducts.length - 6} más…</li>}
+                      </ul>
+                    </div>
+                    <button onClick={() => setActiveNav('products')} className="flex-shrink-0 text-xs bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 px-3 py-1.5 rounded-lg font-medium transition-colors">
+                      Ver productos
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden mb-4 max-w-[800px]">
                 <button onClick={() => setSetupOpen(!setupOpen)} className="w-full px-5 py-4 flex items-center justify-between hover:bg-gray-50/50 transition-colors">
                   <div>
@@ -1576,7 +1627,7 @@ export default function Admin() {
                                     <span className="text-gray-400 w-8 text-center">∞</span>
                                   ) : p.stock === 0 ? (
                                     <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full font-medium w-14 text-center">Agotado</span>
-                                  ) : p.stock <= 3 ? (
+                                  ) : p.stock <= lowStockAt ? (
                                     <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-medium w-8 text-center">{p.stock}</span>
                                   ) : (
                                     <span className="text-gray-700 w-8 text-center">{p.stock}</span>
@@ -1646,6 +1697,7 @@ export default function Admin() {
                 if (ok) {
                   if (giveBack) applyStock(order.items, 1, order.branchId)
                   logAct(`Marcó el pedido ${orderId} como ${statusWord}`)
+                  notifyCustomer(order, newStatus)
                   return
                 }
                 // Not saved: show the order as it really is, stock untouched
@@ -2143,8 +2195,8 @@ export default function Admin() {
                     <div className="space-y-2">
                       {[
                         { key: 'orderConfirm', label: 'Confirmación de pedido', desc: 'Se envía cuando un cliente hace una compra' },
-                        { key: 'orderShipped', label: 'Pedido enviado', desc: 'Se envía cuando marcas un pedido como enviado' },
-                        { key: 'orderDelivered', label: 'Pedido entregado', desc: 'Se envía cuando se confirma la entrega' },
+                        { key: 'orderShipped', label: 'Pedido enviado', desc: 'Email al cliente cuando marcas un pedido como enviado' },
+                        { key: 'orderDelivered', label: 'Pedido entregado', desc: 'Email al cliente cuando marcas un pedido como entregado' },
                         { key: 'abandoned', label: 'Carrito abandonado', desc: 'Recordatorio para clientes que no completaron su compra' },
                         { key: 'accountCreated', label: 'Cuenta creada', desc: 'Bienvenida cuando un cliente crea una cuenta' },
                       ].map(n => (
@@ -2180,10 +2232,31 @@ export default function Admin() {
                       />
                       <p className="text-[11px] text-gray-500 mt-1.5">Se usa para el aviso de "Nuevo pedido". Necesita que el email (EmailJS) esté configurado en Marketing, y cada aviso cuenta dentro de tu límite mensual de envíos.</p>
                     </div>
+                    <div className="mb-3">
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Avisar de inventario bajo cuando queden</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="1"
+                          max="999"
+                          value={notifications.lowStockAt ?? 3}
+                          onChange={e => setNotifications({ ...notifications, lowStockAt: e.target.value })}
+                          onBlur={() => {
+                            const updated = { ...notifications, lowStockAt: lowStockLimit(notifications) }
+                            setNotifications(updated)
+                            localStorage.setItem('shopyfi_notifications', JSON.stringify(updated))
+                            cloudSync()
+                          }}
+                          className="w-20 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-shopify-green"
+                        />
+                        <span className="text-xs text-gray-500">unidades o menos</span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 mt-1.5">El aviso aparece siempre en el inicio del panel. Por email solo si activas "Inventario bajo" aquí abajo.</p>
+                    </div>
                     <div className="space-y-2">
                       {[
                         { key: 'adminNewOrder', label: 'Nuevo pedido', desc: 'Recibe un aviso cada vez que un cliente compra' },
-                        { key: 'adminLowStock', label: 'Inventario bajo', desc: 'Aviso cuando un producto tenga pocas unidades' },
+                        { key: 'adminLowStock', label: 'Inventario bajo', desc: 'Email cuando un pedido deja un producto con pocas unidades' },
                       ].map(n => (
                         <div key={n.key} className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 hover:bg-gray-50">
                           <div>

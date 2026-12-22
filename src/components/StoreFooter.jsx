@@ -66,6 +66,7 @@ export default function StoreFooter() {
             <p className="text-sm font-semibold mb-3">Info</p>
             <div className="space-y-2 text-sm text-gray-400">
               <Link to="/tienda/catalogo" className="block hover:text-white transition-colors">Nuevos productos</Link>
+              <Link to="/tienda/pedido" className="block hover:text-white transition-colors">Rastrear mi pedido</Link>
               <Link to="/tienda/catalogo?cat=Ropa" className="block hover:text-white transition-colors">Ofertas</Link>
               <span className="block text-gray-500 cursor-default">Envíos: 3-5 días hábiles</span>
               <span className="block text-gray-500 cursor-default">Devoluciones: 30 días</span>

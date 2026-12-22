@@ -24,6 +24,7 @@ import StoreFront from './pages/StoreFront'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
 import PromoPage from './pages/PromoPage'
+import OrderTracking from './pages/OrderTracking'
 
 // Admin
 import AdminPin from './pages/AdminPin'
@@ -44,6 +45,7 @@ function PageTitle() {
     const titles = {
       '/tienda': `${name} — Inicio`,
       '/tienda/catalogo': `${name} — Catálogo`,
+      '/tienda/pedido': `${name} — Seguimiento de pedido`,
       '/admin': `${name} — Admin`,
     }
     if (pathname.startsWith('/tienda/producto/')) {
@@ -88,6 +90,7 @@ export default function App() {
                 <Route path="/catalogo" element={<Catalog />} />
                 <Route path="/producto/:id" element={<ProductPage />} />
                 <Route path="/promo/:id" element={<PromoPage />} />
+                <Route path="/pedido" element={<OrderTracking />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
               <StoreFooter />

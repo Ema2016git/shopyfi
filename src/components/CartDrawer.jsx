@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { X, Minus, Plus, ShoppingBag, Check, Lock, ArrowLeft, Copy, Tag } from 'lucide-react'
 import { useCart } from '../context/CartContext'
-import { saveOrderToCloud } from '../lib/orders'
+import { saveOrderToCloud, trackingUrl } from '../lib/orders'
+import { sendStoreEmail, lowStockLimit } from '../lib/email'
 import { getShippingRates, getDeliveryOptions } from '../lib/shipping'
 
 function getDiscounts() {
@@ -49,6 +50,7 @@ export default function CartDrawer() {
   const [appliedCoupon, setAppliedCoupon] = useState(null)
   const [couponError, setCouponError] = useState('')
   const [placedTotal, setPlacedTotal] = useState(0) // total of the confirmed order (cart is cleared afterwards)
+  const [placedOrderId, setPlacedOrderId] = useState('')
 
   const payments = getPaymentMethods()
   const shippingOptions = getShippingOptions()
@@ -107,6 +109,10 @@ export default function CartDrawer() {
     setStep('processing')
     setOrderError('')
     setPlacedTotal(finalTotal)
+    // Units each product is left with (only those with a stock number)
+    const stockLeft = items
+      .filter(i => i.product.stock !== null && i.product.stock !== undefined)
+      .map(i => ({ name: i.product.name, left: Math.max(0, Number(i.product.stock) - i.qty) }))
 
     // Save order to cloud + local
     const order = {
@@ -135,6 +141,7 @@ export default function CartDrawer() {
         return
       }
       clearCart()
+      setPlacedOrderId(order.id)
       setStep('done')
       // Send confirmation email to customer
       try {
@@ -152,13 +159,27 @@ export default function CartDrawer() {
                 to_email: customerInfo.email,
                 to_name: customerInfo.name,
                 subject: `✅ Pedido confirmado — ${storeName}`,
-                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}${discountAmount > 0 ? `\n\n🏷️ Descuento (${appliedCoupon?.code}): -$${discountAmount.toLocaleString()}` : ''}${shipping ? `\n\n🚚 ${shipping.name}: ${shippingCost > 0 ? '$' + shippingCost.toLocaleString() : 'Gratis'}` : ''}\n\n💰 Total: $${finalTotal.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n¡Gracias por tu compra!\n${storeName}`,
+                message: `¡Hola ${customerInfo.name}!\n\nTu pedido #${order.id} ha sido recibido.\n\n📦 Productos:\n${itemsList}${discountAmount > 0 ? `\n\n🏷️ Descuento (${appliedCoupon?.code}): -$${discountAmount.toLocaleString()}` : ''}${shipping ? `\n\n🚚 ${shipping.name}: ${shippingCost > 0 ? '$' + shippingCost.toLocaleString() : 'Gratis'}` : ''}\n\n💰 Total: $${finalTotal.toLocaleString()} MXN\n💳 Método de pago: ${selectedPayment.name}\n\n🔎 Sigue tu pedido aquí:\n${trackingUrl(order.id)}\n\n¡Gracias por tu compra!\n${storeName}`,
               },
             }),
           }).catch(() => {})
         }
         // Tell the store owner too, when they asked for it in Notificaciones
         const notif = JSON.parse(localStorage.getItem('shopyfi_notifications') || '{}')
+        // Products this order leaves with few units, when the owner asked to be told
+        const limit = lowStockLimit(notif)
+        const low = notif.adminLowStock ? stockLeft.filter(p => p.left <= limit) : []
+        const lowText = low.length > 0
+          ? `⚠️ Inventario bajo:\n${low.map(p => `• ${p.name}: ${p.left === 0 ? 'agotado' : `quedan ${p.left}`}`).join('\n')}`
+          : ''
+        if (lowText && notif.adminNewOrder === false && notif.adminEmail) {
+          sendStoreEmail({
+            to: notif.adminEmail,
+            name: storeName,
+            subject: `⚠️ Inventario bajo — ${storeName}`,
+            message: `El pedido #${order.id} dejó estos productos con pocas unidades.\n\n${lowText}\n\nRevísalos en tu panel, en Productos.`,
+          })
+        }
         if (emailjs.publicKey && emailjs.serviceId && emailjs.templateId && notif.adminNewOrder !== false && notif.adminEmail) {
           const lines = order.items.map(i => `• ${i.name} x${i.qty} — $${(i.price * i.qty).toLocaleString()}`).join('\n')
           fetch('https://api.emailjs.com/api/v1.0/email/send', {
@@ -172,7 +193,7 @@ export default function CartDrawer() {
                 to_email: notif.adminEmail,
                 to_name: storeName,
                 subject: `🛒 Nuevo pedido #${order.id} — $${order.total.toLocaleString()}`,
-                message: `Tienes un pedido nuevo en ${storeName}.\n\n👤 ${customerInfo.name} — ${customerInfo.email}${customerInfo.phone ? `\n📱 ${customerInfo.phone}` : ''}${customerInfo.address ? `\n📍 ${customerInfo.address}` : ''}\n\n📦 Productos:\n${lines}${order.shipping ? `\n\n🚚 ${order.shipping.name}` : ''}\n\n💰 Total: $${order.total.toLocaleString()} MXN\n💳 ${order.paymentMethod.name}\n\nÁbrelo en tu panel, en Pedidos.`,
+                message: `Tienes un pedido nuevo en ${storeName}.\n\n👤 ${customerInfo.name} — ${customerInfo.email}${customerInfo.phone ? `\n📱 ${customerInfo.phone}` : ''}${customerInfo.address ? `\n📍 ${customerInfo.address}` : ''}\n\n📦 Productos:\n${lines}${order.shipping ? `\n\n🚚 ${order.shipping.name}` : ''}\n\n💰 Total: $${order.total.toLocaleString()} MXN\n💳 ${order.paymentMethod.name}${lowText ? `\n\n${lowText}` : ''}\n\nÁbrelo en tu panel, en Pedidos.`,
               },
             }),
           }).catch(() => {})
@@ -227,6 +248,13 @@ export default function CartDrawer() {
             </div>
             <p className="text-lg font-semibold text-gray-900 mb-1">¡Gracias por tu compra!</p>
             <p className="text-sm text-gray-500 mb-2">Tu pedido ha sido registrado.</p>
+            {placedOrderId && (
+              <p className="text-xs text-gray-500 mb-2">
+                Número de pedido: <span className="font-mono font-semibold text-gray-800">{placedOrderId}</span>
+                {' · '}
+                <a href={trackingUrl(placedOrderId)} className="text-shopify-green font-medium hover:underline">Ver estado</a>
+              </p>
+            )}
 
             {selectedPayment?.id === 'transfer' && selectedPayment.config?.clabe && (
               <div className="w-full bg-blue-50 rounded-xl p-4 mt-3 text-left">
